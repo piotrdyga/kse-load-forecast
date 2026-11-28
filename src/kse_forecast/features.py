@@ -1,7 +1,8 @@
 """Budowa tabeli cech: 1 wiersz = 1 godzina (UTC).
 
 Zasada: każda cecha musi być znana w chwili robienia prognozy na jutro (brak data leakage).
-Uwaga: pogoda to na razie pogoda FAKTYCZNA. W produkcji będzie tylko prognoza pogody.
+Dlatego pogoda w głównej tabeli cech to PROGNOZA pogody z wyprzedzeniem 48 h (weather.py).
+Funkcje tutaj nie zależą od źródła pogody: dostają już uśrednioną tabelę z tymi samymi kolumnami.
 """
 
 import holidays

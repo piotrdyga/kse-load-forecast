@@ -1,7 +1,15 @@
-"""Pogoda godzinowa z Open-Meteo (archiwum) dla 8 dużych miast i jej średnia ważona dla Polski."""
+"""Pogoda godzinowa z Open-Meteo dla 8 dużych miast i jej średnia ważona dla Polski.
+
+Dwa źródła:
+- "actual": pogoda faktyczna (archiwum Open-Meteo), tylko do porównania,
+- "forecast": archiwalne PROGNOZY pogody (Previous Runs API), czyli to, co model pogodowy
+  przewidywał z wyprzedzeniem FORECAST_LEAD_DAYS dób. Na nich trenujemy i oceniamy model,
+  bo tylko prognozę pogody znamy w chwili robienia prognozy zapotrzebowania na jutro.
+"""
 
 import logging
 from pathlib import Path
+from typing import Literal
 
 import pandas as pd
 import requests
@@ -11,8 +19,22 @@ from kse_forecast.pse import make_session
 
 logger = logging.getLogger(__name__)
 
+WeatherSource = Literal["actual", "forecast"]
+
 ARCHIVE_URL = "https://archive-api.open-meteo.com/v1/archive"
+PREVIOUS_RUNS_URL = "https://previous-runs-api.open-meteo.com/v1/forecast"
 TIMEOUT = 120
+
+# Przypięty model pogodowy: domyślny "best_match" sam wybiera i miesza modele, a jego wynik
+# zmienia się w czasie (sprawdzone: w 2024 r. = ECMWF, w 2025 r. już nie). ECMWF IFS ma archiwum
+# prognoz od początku danych PSE i jest dostępny także w zwykłym Forecast API (produkcja).
+FORECAST_MODEL = "ecmwf_ifs025"
+
+# Wyprzedzenie prognozy: wartość przewidziana 48 h przed daną godziną. Prognozę na jutro robimy
+# dziś rano, więc dla późnych godzin jutra prawdziwe wyprzedzenie to ok. 40 h. 24 h (previous_day1)
+# dawałoby modelowi lepszą pogodę, niż będzie znał w rzeczywistości. 48 h to wariant ostrożny,
+# spójny z najkrótszym lagiem zapotrzebowania (też 48 h).
+FORECAST_LEAD_DAYS = 2
 
 # Archiwum Open-Meteo uzupełnia ostatnie dni z opóźnieniem, więc przy aktualizacji
 # pobieramy ponownie cały ostatni tydzień.
@@ -40,30 +62,49 @@ VARIABLES = [
 ]
 
 
+def _forecast_name(variable: str) -> str:
+    """Nazwa zmiennej w Previous Runs API, np. temperature_2m -> temperature_2m_previous_day2."""
+    return f"{variable}_previous_day{FORECAST_LEAD_DAYS}"
+
+
 def fetch_city(
-    name: str, lat: float, lon: float, start: str, end: str, session: requests.Session
+    name: str,
+    lat: float,
+    lon: float,
+    start: str,
+    end: str,
+    session: requests.Session,
+    source: WeatherSource = "actual",
 ) -> pd.DataFrame:
-    """Pogoda godzinowa (UTC) dla jednego miasta."""
-    params = {
-        "latitude": lat,
-        "longitude": lon,
-        "start_date": start,
-        "end_date": end,
-        "hourly": ",".join(VARIABLES),
-        "timezone": "UTC",
-    }
-    response = session.get(ARCHIVE_URL, params=params, timeout=TIMEOUT)
+    """Pogoda godzinowa (UTC) dla jednego miasta. Kolumny mają te same nazwy dla obu źródeł."""
+    params = {"latitude": lat, "longitude": lon, "start_date": start, "end_date": end, "timezone": "UTC"}
+    if source == "actual":
+        url = ARCHIVE_URL
+        params["hourly"] = ",".join(VARIABLES)
+    else:
+        url = PREVIOUS_RUNS_URL
+        params["hourly"] = ",".join(_forecast_name(v) for v in VARIABLES)
+        params["models"] = FORECAST_MODEL
+
+    response = session.get(url, params=params, timeout=TIMEOUT)
     response.raise_for_status()
     df = pd.DataFrame(response.json()["hourly"])
+    # Zmienne prognozy dostają zwykłe nazwy, żeby dalsza część pipeline'u (średnia ważona,
+    # cechy, modele) działała bez zmian niezależnie od źródła.
+    df = df.rename(columns={_forecast_name(v): v for v in VARIABLES})
     df["time"] = pd.to_datetime(df["time"], utc=True)
     df["city"] = name
     return df
 
 
-def fetch_weather(start: str, end: str, session: requests.Session | None = None) -> pd.DataFrame:
+def fetch_weather(
+    start: str, end: str, session: requests.Session | None = None, source: WeatherSource = "actual"
+) -> pd.DataFrame:
     """Pogoda dla wszystkich miast w jednej długiej tabeli (wiersz = miasto + godzina)."""
     session = session or make_session()
-    frames = [fetch_city(name, lat, lon, start, end, session) for name, (lat, lon, _) in CITIES.items()]
+    frames = [
+        fetch_city(name, lat, lon, start, end, session, source) for name, (lat, lon, _) in CITIES.items()
+    ]
     # Ostatnie godziny archiwum bywają jeszcze puste, więc ich nie zapisujemy.
     return pd.concat(frames, ignore_index=True).dropna(subset=VARIABLES, how="all")
 
@@ -86,7 +127,7 @@ def weighted_average(df: pd.DataFrame) -> pd.DataFrame:
     return sums[VARIABLES].div(sums["weight"], axis=0)
 
 
-def update_weather(path: Path, end: str | None = None) -> pd.DataFrame:
+def update_weather(path: Path, end: str | None = None, source: WeatherSource = "actual") -> pd.DataFrame:
     """Dociąga brakujące dni pogody do pliku parquet (albo pobiera całość, jeśli pliku nie ma)."""
     end = end or (pd.Timestamp.now(tz=LOCAL_TZ).normalize() - pd.Timedelta(days=1)).strftime("%Y-%m-%d")
 
@@ -98,12 +139,12 @@ def update_weather(path: Path, end: str | None = None) -> pd.DataFrame:
     else:
         existing, start = None, DATA_START
 
-    logger.info("Open-Meteo: pobieram %s -> %s", start, end)
-    new = fetch_weather(start, end)
+    logger.info("Open-Meteo (%s): pobieram %s -> %s", source, start, end)
+    new = fetch_weather(start, end, source=source)
     df = pd.concat([existing, new], ignore_index=True) if existing is not None else new
     df = df.drop_duplicates(subset=["time", "city"], keep="last").sort_values(["city", "time"])
 
     path.parent.mkdir(parents=True, exist_ok=True)
     df.to_parquet(path, index=False)
-    logger.info("Open-Meteo: zapisano %d wierszy (do %s)", len(df), df["time"].max())
+    logger.info("Open-Meteo (%s): zapisano %d wierszy (do %s)", source, len(df), df["time"].max())
     return df

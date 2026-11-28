@@ -21,6 +21,7 @@ Docelowo projekt end-to-end uruchamiany przez `docker compose up`: GCP (GCS + Bi
 
 - **PSE API** `https://api.raporty.pse.pl/api/kse-load` (OData, bez klucza). Filtr `$filter=business_date eq 'YYYY-MM-DD'`, stronicowanie przez `nextLink`. Rekordy co 15 min (96/dobę; 92 i 100 w dni zmiany czasu). Dane dopiero od **2024-06-14**. Kolumny: `dtime` i `dtime_utc` (**koniec** kwadransa), `load_actual` (target, MW), `load_fcst` (prognoza PSE = benchmark), `business_date`.
 - **Open-Meteo archive** `https://archive-api.open-meteo.com/v1/archive`: pogoda godzinowa (UTC) dla 8 miast (Warszawa, Kraków, Wrocław, Łódź, Poznań, Gdańsk, Szczecin, Katowice), średnia ważona liczbą ludności. Zmienne: temperature_2m, apparent_temperature, shortwave_radiation, cloud_cover, wind_speed_10m, precipitation.
+- **Open-Meteo Previous Runs** `https://previous-runs-api.open-meteo.com/v1/forecast`: archiwalne **prognozy** pogody, model przypięty `ecmwf_ifs025` (`best_match` miesza modele i zmienia się w czasie), zmienne `*_previous_day2`, czyli wartość prognozowana 48 h wcześniej (wariant ostrożny, bo prawdziwe wyprzedzenie prognozy na jutro to do ok. 40 h). Od 2024-06-14. **Na prognozie pogody trenujemy i oceniamy** (`features.parquet`). Pogoda faktyczna zostaje tylko do porównania (`features_actual_weather.parquet`). Błąd prognozy temperatury (średnia z 8 miast): MAE 0,56 °C; dla samej Warszawy 0,94 °C (24 h: 0,73, 7 dni: 2,62). Luka: brak `cloud_cover` 17–22.04.2026 (129 h wypada z tabeli).
 - Folder `data/` **nie jest w gicie** (.gitignore). Odtwarza się go poleceniami `python -m kse_forecast update-data` i `python -m kse_forecast build-features`. Pierwsze pobranie trwa kilka minut (ok. 900 zapytań do PSE), kolejne dociągają tylko brakujące dni.
 
 ## Struktura repo
@@ -80,7 +81,7 @@ Wnioski:
 
 ## Następne kroki (pomysły, w kolejności priorytetu)
 
-1. Prognozy pogody zamiast faktycznej (Open-Meteo Historical Forecast API). To warunek uczciwego porównania z PSE.
+1. ~~Prognozy pogody zamiast faktycznej~~: zrobione 2026-11-28 (Previous Runs API). Wyniki CV w tabeli wyżej są jeszcze na pogodzie faktycznej.
 2. Zima: cechy bezwładności cieplnej (średnia temperatura z 24–72 h), lepszy liniowy komponent temperatury.
 3. Dni nietypowe: Wielkanoc, osobna korekta lub model dla dni mostowych i świąt (ensemble traci tu zysk z cech).
 4. Strojenie hiperparametrów w tej samej CV (Optuna) i MLflow.

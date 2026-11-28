@@ -15,8 +15,12 @@ RAW_DIR = DATA_DIR / "raw"  # dane dokładnie tak, jak przyszły z API
 PROCESSED_DIR = DATA_DIR / "processed"  # dane przetworzone, gotowe dla modelu
 
 LOAD_RAW_PATH = RAW_DIR / "kse_load.parquet"
-WEATHER_RAW_PATH = RAW_DIR / "weather_cities.parquet"
+WEATHER_RAW_PATH = RAW_DIR / "weather_cities.parquet"  # pogoda faktyczna
+WEATHER_FORECAST_RAW_PATH = RAW_DIR / "weather_forecast_cities.parquet"  # archiwalne prognozy pogody
+# Główna tabela cech: pogoda z PROGNOZY (to wiemy w chwili prognozy). Na niej trenujemy i oceniamy.
 FEATURES_PATH = PROCESSED_DIR / "features.parquet"
+# Ta sama tabela z pogodą FAKTYCZNĄ: tylko do pokazania, ile kosztuje niepewność prognozy pogody.
+FEATURES_ACTUAL_WEATHER_PATH = PROCESSED_DIR / "features_actual_weather.parquet"
 
 LOCAL_TZ = "Europe/Warsaw"
 DATA_START = "2024-06-14"  # od tego dnia API PSE udostępnia dane kse-load

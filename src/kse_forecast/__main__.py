@@ -23,16 +23,27 @@ logger = logging.getLogger("kse_forecast")
 
 def cmd_update_data(args: argparse.Namespace) -> None:
     update_load(config.LOAD_RAW_PATH, end=args.end)
-    update_weather(config.WEATHER_RAW_PATH, end=args.end)
+    update_weather(config.WEATHER_FORECAST_RAW_PATH, end=args.end, source="forecast")
+    update_weather(config.WEATHER_RAW_PATH, end=args.end, source="actual")
 
 
 def cmd_build_features(args: argparse.Namespace) -> None:
     load = pd.read_parquet(config.LOAD_RAW_PATH)
-    weather = weighted_average(pd.read_parquet(config.WEATHER_RAW_PATH))
-    features = build_features(load, weather)
     config.PROCESSED_DIR.mkdir(parents=True, exist_ok=True)
-    features.to_parquet(config.FEATURES_PATH)
-    logger.info("Cechy: %d wierszy, %s -> %s", len(features), features.index.min(), features.index.max())
+    for weather_path, features_path in [
+        (config.WEATHER_FORECAST_RAW_PATH, config.FEATURES_PATH),
+        (config.WEATHER_RAW_PATH, config.FEATURES_ACTUAL_WEATHER_PATH),
+    ]:
+        weather = weighted_average(pd.read_parquet(weather_path))
+        features = build_features(load, weather)
+        features.to_parquet(features_path)
+        logger.info(
+            "%s: %d wierszy, %s -> %s",
+            features_path.name,
+            len(features),
+            features.index.min(),
+            features.index.max(),
+        )
 
 
 def cmd_cv(args: argparse.Namespace) -> None:

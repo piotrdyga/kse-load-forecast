@@ -2,7 +2,15 @@ import pandas as pd
 import pytest
 
 from kse_forecast.pse import fetch_day, validate_load
-from kse_forecast.weather import CITIES, VARIABLES, weighted_average
+from kse_forecast.weather import (
+    CITIES,
+    FORECAST_LEAD_DAYS,
+    FORECAST_MODEL,
+    PREVIOUS_RUNS_URL,
+    VARIABLES,
+    fetch_city,
+    weighted_average,
+)
 
 
 class FakeResponse:
@@ -51,6 +59,25 @@ def test_validate_load_accepts_good_data():
 def test_validate_load_rejects_bad_data(data, message):
     with pytest.raises(ValueError, match=message):
         validate_load(data())
+
+
+class RecordingSession:
+    """Udaje Previous Runs API i zapamiętuje, o co zostało zapytane."""
+
+    def get(self, url, params=None, timeout=None):
+        self.url, self.params = url, params
+        names = params["hourly"].split(",")
+        return FakeResponse({"hourly": {"time": ["2025-01-01T00:00"], **{n: [1.0] for n in names}}})
+
+
+def test_forecast_weather_has_same_columns_as_actual():
+    session = RecordingSession()
+    df = fetch_city("Warszawa", 52.23, 21.01, "2025-01-01", "2025-01-01", session, source="forecast")
+
+    assert session.url == PREVIOUS_RUNS_URL
+    assert session.params["models"] == FORECAST_MODEL  # przypięty model, nie "best_match"
+    assert all(n.endswith(f"_previous_day{FORECAST_LEAD_DAYS}") for n in session.params["hourly"].split(","))
+    assert set(VARIABLES) <= set(df.columns)  # dalszy pipeline widzi zwykłe nazwy zmiennych
 
 
 def weather_rows(time: str, cities: dict[str, float]) -> pd.DataFrame:
