@@ -70,7 +70,7 @@ Wnioski:
 ## Kluczowe wnioski z EDA (notebook 01, dane deweloperskie)
 
 - Dane kompletne: brak braków i duplikatów, doby 92/100 kwadransów to dni zmiany czasu.
-- Zależność od temperatury jest liniowa przy zimnie: ok. +240 MW/°C poniżej ok. 15 °C, aż do −10 °C. Próg chłodzenia dane wskazują ok. 19 °C (w kodzie 22 °C, różnica RMSE ok. 10 MW).
+- Zależność od temperatury jest liniowa przy zimnie: ok. +240 MW/°C poniżej ok. 15 °C, aż do −10 °C. Próg chłodzenia dane wskazują ok. 19 °C i taki jest w kodzie (od 2026-11-28; w CV wobec 22 °C różnica w granicach szumu).
 - Zima 2025/26 dużo mroźniejsza od 2024/25 (min. −15,6 °C wobec −9,8 °C; 513 wobec 87 godzin poniżej −5 °C).
 - Brak wyraźnego trendu po usunięciu wpływu temperatury.
 - Dni mostowe i okres 24.12–2.01: od −9 do −22% (święto w dzień roboczy średnio −23%).

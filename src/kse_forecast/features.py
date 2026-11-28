@@ -27,8 +27,11 @@ LAG_FEATURES = ["load_lag_48h", "load_lag_168h", "load_mean_7d"]
 BASE_FEATURES = CALENDAR_FEATURES + WEATHER_FEATURES + LAG_FEATURES
 ALL_FEATURES = BASE_FEATURES + SPECIAL_DAY_FEATURES
 
+# Progi z EDA (notebook 01): poniżej ok. 15 °C zapotrzebowanie rośnie liniowo (ogrzewanie),
+# powyżej ok. 19 °C zaczyna rosnąć przez klimatyzację. Próg 19 °C sprawdzony w CV wobec 22 °C:
+# różnica w granicach szumu (ensemble 493 wobec 496 MW), więc wybrany wariant zgodny z EDA.
 HEATING_THRESHOLD_C = 15.0
-COOLING_THRESHOLD_C = 22.0
+COOLING_THRESHOLD_C = 19.0
 
 
 def hourly_load(load: pd.DataFrame) -> pd.DataFrame:
