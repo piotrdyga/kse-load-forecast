@@ -17,6 +17,14 @@ Godzinowa prognoza zapotrzebowania na moc w Krajowym Systemie Elektroenergetyczn
 
 Docelowo projekt end-to-end uruchamiany przez `docker compose up`: GCP (GCS + BigQuery), dbt, Airflow, MLflow, FastAPI, Docker, GitHub Actions, ewentualnie RAG. Na razie etap: pakiet `kse_forecast` (pipeline danych, cechy, CV) + notebooki analityczne.
 
+### Wizja końcowa (ustalenia z 2026-11-30)
+
+- **Strona internetowa** (prosta, publiczna, do portfolio): prognoza na jutro (nasza i PSE), „jak nam idzie” (prognoza a rzeczywistość, MAE w czasie), zakładka z asystentem. Backend FastAPI, hosting Cloud Run. Frontend: propozycja Streamlit (do potwierdzenia).
+- **Asystent** = model językowy + **narzędzia (tool calling, zapytania SQL do BigQuery) dla liczb** + **RAG dla wyjaśnień** (metodologia, wnioski z EDA i CV, automatyczne raporty dzienne generowane przez Airflow). Sam RAG nie nadaje się do liczb.
+- **Limity zapytań do asystenta:** na użytkownika oraz globalny (dzienny lub tygodniowy), do tego limit wydatków w konsoli Anthropic. Szacunkowy koszt pytania (~10 tys. tokenów wejścia, ~1,5 tys. wyjścia): Opus 5.5 ok. $0,07, Sonnet 5.5 ok. $0,035, Haiku 5.5 ok. $0,002. Model wybrać przez porównanie Sonnet i Haiku na przykładowych pytaniach (najtańszy, który odpowiada dobrze).
+- **GitHub Actions:** CI (ruff + pytest przy każdym pushu) wkrótce, CD (build obrazu, deploy na Cloud Run) przy etapie Docker.
+- Kolejność: model i holdout → pipeline (GCS, BigQuery, dbt, Airflow, MLflow) → FastAPI → strona → asystent.
+
 ## Dane
 
 - **PSE API** `https://api.raporty.pse.pl/api/kse-load` (OData, bez klucza). Filtr `$filter=business_date eq 'YYYY-MM-DD'`, stronicowanie przez `nextLink`. Rekordy co 15 min (96/dobę; 92 i 100 w dni zmiany czasu). Dane dopiero od **2024-06-14**. Kolumny: `dtime` i `dtime_utc` (**koniec** kwadransa), `load_actual` (target, MW), `load_fcst` (prognoza PSE = benchmark), `business_date`.
