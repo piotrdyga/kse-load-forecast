@@ -29,17 +29,19 @@ Docelowo projekt end-to-end uruchamiany przez `docker compose up`: GCP (GCS + Bi
 - `src/kse_forecast/` (pakiet instalowany przez `pip install -e .`, więc bez `sys.path.append`):
   - `config.py`: ścieżki, strefa czasowa, `HOLDOUT_START` (2026-09-01), `CV_FIRST_TEST_MONTH` (2025-07-01),
   - `pse.py`: klient PSE z ponawianiem zapytań, przyrostowe `update_load`, kontrola jakości `validate_load`,
-  - `weather.py`: klient Open-Meteo, `weighted_average` (tylko godziny ze wszystkimi 8 miastami), `update_weather`,
+  - `weather.py`: klient Open-Meteo, dwa źródła (`source="forecast"` z Previous Runs API, `"actual"` z archiwum), `weighted_average` (tylko godziny ze wszystkimi 8 miastami), `update_weather`,
   - `features.py`: `build_features(load, weather)`, czyli 1 wiersz = 1 godzina UTC. Lagi od 48 h wzwyż, liczone przed złączeniem z pogodą. Kalendarz w Europe/Warsaw, w tym `is_bridge_day` i `is_christmas_period` (24.12–6.01). Zestawy cech: `BASE_FEATURES` (16) i `ALL_FEATURES` (18),
   - `validation.py`: `split_holdout`, `monthly_folds` (expanding window, 14 foldów), `fold_data`,
-  - `models.py`: kandydaci (`CANDIDATES`) z interfejsem sklearn: `naive_week`, `ridge`, `lgbm_base`, `lgbm`, `lgbm_ratio`, `lgbm_linear_tree`, `ensemble`,
+  - `models.py`: kandydaci (`CANDIDATES`) z interfejsem sklearn: `naive_week` (benchmark), `random_forest`, `xgboost`, `mlp`, każdy też w wariancie `_ratio` (cel `load / load_mean_7d`), oraz `ensemble` (średnia `mlp` + `mlp_ratio` + `xgboost_ratio`, wybrany model). Użytkownik świadomie wybrał tylko te trzy rodziny; LightGBM i ridge usunięte 2026-11-30 (są w historii gita),
+  - `neural.py`: `EmbeddingMLPRegressor`, MLP w PyTorch z embeddingami `hour`/`dayofweek`/`month`, standaryzacja wejść i celu, strata L1, AdamW, early stopping na ostatnich 28 dniach treningu (chronologicznie), deterministyczny przy tym samym `random_state`,
   - `evaluation.py`: `metrics`, `cross_validate` (PSE dołączone jako model `pse`), `summarize`, `fold_mae`,
   - `__main__.py`: CLI `update-data`, `build-features`, `cv`.
-- `tests/`: pytest (zmiana czasu, brak leakage w lagach i foldach, dni mostowe, kontrakty danych, średnia pogody).
+- `tests/`: pytest (zmiana czasu, brak leakage w lagach i foldach, dni mostowe, kontrakty danych, średnia pogody, klient prognoz pogody, sieć neuronowa).
 - `notebooks/`:
   - `01_eda.ipynb`: EDA, **tylko dane deweloperskie** (przed holdoutem), 11 sekcji zakończonych wnioskiem „co z tego wynika dla modelu”,
-  - `02_model_selection.ipynb`: walidacja krzyżowa kandydatów, analiza błędów, wybór modelu.
-- Stare notebooki (pobieranie danych, pierwszy model z jednym podziałem train/test) usunięte 2026-11-23, są w historii gita.
+  - `02_model_selection.ipynb`: walidacja krzyżowa kandydatów, analiza błędów (miesiące, zima, dni nietypowe, godziny), koszt niepewności pogody, permutation importance grup cech, wybór modelu. Wykonanie trwa ok. 15–20 min.
+- Stare notebooki (pobieranie danych, pierwszy model z jednym podziałem train/test) usunięte 2026-11-23, są w historii gita. Nieśledzony `06_train_model.ipynb` (stary pojedynczy podział, test nachodził na holdout) usunięty 2026-11-30.
+- Kernel `python3` w Jupyterze na laptopie wskazuje na `ds_env`. Do uruchamiania notebooków z terminala potrzebny kernel z `.venv` (np. `python -m ipykernel install --user --name kse-venv`).
 
 ## Metodologia walidacji
 
@@ -47,26 +49,31 @@ Docelowo projekt end-to-end uruchamiany przez `docker compose up`: GCP (GCS + Bi
 - **CV:** expanding window, foldy miesięczne 2025-07 … 2026-08 (14). Model trenowany od nowa przed każdym miesiącem na wszystkich wcześniejszych danych.
 - Bias = rzeczywiste − prognoza, więc **plus znaczy, że model zaniża**.
 
-## Aktualne wyniki CV (stan na 2026-11-23)
+## Aktualne wyniki CV (stan na 2026-11-30, pogoda = prognoza 48 h w treningu i teście)
 
 | Model | MAE [MW] | bias [MW] | foldy lepsze od PSE |
 |---|---|---|---|
-| PSE | 433 | −157 | – |
-| **ensemble** (średnia lgbm_ratio + lgbm_linear_tree), wybrany | **496** | +108 | 6/14 |
-| lgbm_linear_tree | 531 | +142 | 3/14 |
-| lgbm_ratio | 533 | +73 | 4/14 |
-| lgbm | 535 | +130 | 2/14 |
-| lgbm_base (bez dni mostowych i świątecznych) | 548 | +109 | 2/14 |
-| ridge | 666 | +163 | 1/14 |
-| naive_week | 990 | +5 | 0/14 |
+| PSE | 429 | −152 | – |
+| **ensemble** (mlp + mlp_ratio + xgboost_ratio), wybrany | **458** | +40 | 8/14 |
+| mlp | 486 | +52 | 5/14 |
+| mlp_ratio | 492 | +40 | 6/14 |
+| xgboost_ratio | 522 | +29 | 5/14 |
+| xgboost | 526 | +98 | 2/14 |
+| random_forest_ratio | 577 | +24 | 3/14 |
+| random_forest | 579 | +80 | 3/14 |
+| naive_week | 994 | +13 | 0/14 |
+
+(PSE 429 zamiast dawnych 433, bo z tabeli wypadło 129 h bez prognozy zachmurzenia w kwietniu 2026.)
 
 Wnioski:
-- Ok. 60% przewagi PSE pochodzi z zimy (XII–II: ensemble 614 wobec PSE 431). Poza zimą różnica wynosi ok. 30 MW. Styczeń 2026: ensemble ok. 760 MW, pojedyncze LightGBM ok. 1000 MW.
-- Przy mrozie < −5 °C modele z elementem liniowym są lepsze od drzew, ale nadal mocno zaniżają (bias ok. +600 MW).
-- `is_bridge_day` obniża błąd w dni mostowe z ok. 1650 do ok. 880 MW (lgbm wobec lgbm_base), ale ensemble jest w te dni gorszy (ok. 1270 MW). To kompromis.
-- Największa różnica względem PSE jest w nocy (0–7, ok. 100 MW).
-- `linear_tree` wymaga celu l2 (l1 nie działa) i mocnej regularyzacji. Bez niej prognozy „wybuchają”. Objective huber z domyślnym alpha=0.9 (w MW) praktycznie nie uczy.
-- **Uwaga (uczciwość):** cechy używają pogody faktycznej, a PSE znało tylko prognozę pogody, więc nasze wyniki są zawyżone.
+- **Poza zimą ensemble pobija PSE** (409 wobec 429 MW). W zwykłe dni jest na poziomie PSE (434 wobec 425). Cała przewaga PSE to zima (639 wobec 431); styczeń 2026: 886 wobec 408 MW.
+- Mróz < −5 °C (577 h): mlp 977, xgboost_ratio 1055, random_forest_ratio 1126 MW, czyli sieć ekstrapoluje lepiej od drzew. Wszystkie nadal mocno zaniżają (bias +490 … +770 MW; PSE +21).
+- Dni nietypowe 1,6–2,3 razy gorsze niż PSE (mostowe 1110 wobec 484, święta 976 wobec 530, 24.12–6.01: 882 wobec 546). Kwiecień 2026 słaby (703 MW, Wielkanoc).
+- Największa różnica względem PSE jest w nocy i rano (0–7, ok. 40–75 MW). Od 8:00 różnica wynosi od −7 do +37 MW.
+- Koszt niepewności pogody: ensemble 443 MW (pogoda faktyczna) wobec 458 MW (prognoza), czyli tylko ok. 15 MW. Porównanie z PSE jest uczciwe.
+- Permutation importance (ensemble, 4 foldy): kalendarz ok. 1300 MW, lag 168 h 680, lag 48 h 380, święta 210, temperatura 190, słońce/zachmurzenie 145, wiatr i opad tylko 26 MW (kandydat do usunięcia).
+- Cel względny prawie nie zmienia MAE, ale obniża bias drzew. Ensemble jest o 28 MW lepszy od najlepszego składnika.
+- Wyniki są w pełni powtarzalne (te same liczby w dwóch uruchomieniach).
 
 ## Kluczowe wnioski z EDA (notebook 01, dane deweloperskie)
 
@@ -81,12 +88,14 @@ Wnioski:
 
 ## Następne kroki (pomysły, w kolejności priorytetu)
 
-1. ~~Prognozy pogody zamiast faktycznej~~: zrobione 2026-11-28 (Previous Runs API). Wyniki CV w tabeli wyżej są jeszcze na pogodzie faktycznej.
-2. Zima: cechy bezwładności cieplnej (średnia temperatura z 24–72 h), lepszy liniowy komponent temperatury.
-3. Dni nietypowe: Wielkanoc, osobna korekta lub model dla dni mostowych i świąt (ensemble traci tu zysk z cech).
+Zrobione: prognozy pogody zamiast faktycznej (2026-11-28), nowe modele RF / XGBoost / sieć neuronowa (2026-11-30).
+
+1. Zima: cechy bezwładności cieplnej (średnia temperatura z 24–72 h). Główne źródło przewagi PSE.
+2. Dni nietypowe: Wielkanoc i święta ruchome, osobna korekta dla dni mostowych i świąt.
+3. Feature selection: ablacja grup cech w tej samej CV. **Reguła użytkownika: cecha/grupa zostaje, jeśli obniża MAE** (przy remisie rzędu kilku MW prostszy wariant). Zacząć od wiatru i opadu.
 4. Strojenie hiperparametrów w tej samej CV (Optuna) i MLflow.
 5. Lag DST: lagi liczone w godzinach UTC w tygodniu po zmianie czasu porównują godziny przesunięte o 1 h (drobny efekt).
-6. Ocena na holdoucie, potem pipeline produkcyjny (Airflow, FastAPI, GCP, Docker).
+6. Ocena na holdoucie, potem pipeline produkcyjny (Airflow, FastAPI, GCP, Docker). W produkcji: Forecast API z tym samym modelem (`ecmwf_ifs025`), archiwizować każdą pobraną prognozę pogody. W Dockerze (Linux) instalować torch w wersji CPU (komentarz w requirements.txt).
 
 ## Zasady techniczne
 

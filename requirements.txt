@@ -3,8 +3,11 @@ requests==2.34.2
 pandas==3.1.0
 pyarrow==26.0.0
 holidays==0.107
-lightgbm==4.7.0
 scikit-learn==1.9.1
+xgboost==3.4.1
+# On Windows the PyPI wheel is CPU-only. On Linux (Docker) install the CPU build with:
+# pip install torch==2.15.0 --index-url https://download.pytorch.org/whl/cpu
+torch==2.15.0
 
 # Notebooks
 matplotlib==3.11.2
