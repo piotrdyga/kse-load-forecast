@@ -23,16 +23,28 @@ WEATHER_FEATURES = [
     "cooling_degrees",
 ]
 LAG_FEATURES = ["load_lag_48h", "load_lag_168h", "load_mean_7d"]
+# Bezwładność cieplna: budynki wychładzają się powoli, więc po kilku dniach mrozu zapotrzebowanie
+# jest wyższe niż w pierwszym mroźnym dniu przy tej samej temperaturze godzinowej.
+# CV 2026-12-01 (ensemble): 455 -> 444 MW, zima 626 -> 551, mróz < -5 °C 888 -> 674 MW.
+# Odrzucone: średnie temperatury z 24 h i 72 h (459 MW): pomagały zimą, ale szkodziły w reszcie
+# roku. Stopnie grzania są latem równe 0, więc działają tylko wtedy, gdy jest zimno.
+THERMAL_FEATURES = ["heating_degrees_mean_72h"]
 
-# Zestaw cech z pierwszej wersji modelu oraz zestaw rozszerzony o dni nietypowe (wnioski z EDA).
+# Zestaw cech z pierwszej wersji modelu oraz zestaw rozszerzony o dni nietypowe (wnioski z EDA)
+# i bezwładność cieplną.
 BASE_FEATURES = CALENDAR_FEATURES + WEATHER_FEATURES + LAG_FEATURES
-ALL_FEATURES = BASE_FEATURES + SPECIAL_DAY_FEATURES
+ALL_FEATURES = BASE_FEATURES + SPECIAL_DAY_FEATURES + THERMAL_FEATURES
 
-# Progi z EDA (notebook 01): poniżej ok. 15 °C zapotrzebowanie rośnie liniowo (ogrzewanie),
-# powyżej ok. 19 °C zaczyna rosnąć przez klimatyzację. Próg 19 °C sprawdzony w CV wobec 22 °C:
-# różnica w granicach szumu (ensemble 493 wobec 496 MW), więc wybrany wariant zgodny z EDA.
+# Progi z Eurostatu (metodologia stopniodni grzania i chłodzenia, HDD/CDD):
+# https://ec.europa.eu/eurostat/cache/metadata/en/nrg_chdd_esms.htm
+# Eurostat ma osobny próg (od kiedy liczymy) i bazę (od czego mierzymy różnicę): grzanie próg 15 °C,
+# baza 18 °C; chłodzenie próg 24 °C, baza 21 °C. Ta wersja ma skok przy progu, więc w ML używamy
+# ciągłej formuły max(0, ...) z jedną wartością: 15 °C dla grzania, 21 °C (baza) dla chłodzenia.
+# Zgodność z danymi (EDA, notebook 01): poniżej ok. 15 °C zapotrzebowanie rośnie liniowo,
+# ok. +240 MW/°C. Wcześniejszy próg chłodzenia 19 °C z EDA dawał w CV wynik w granicach szumu
+# wobec 22 °C, więc wybrany standard Eurostatu.
 HEATING_THRESHOLD_C = 15.0
-COOLING_THRESHOLD_C = 19.0
+COOLING_THRESHOLD_C = 21.0
 
 
 def hourly_load(load: pd.DataFrame) -> pd.DataFrame:
@@ -87,6 +99,19 @@ def add_weather_features(df: pd.DataFrame) -> pd.DataFrame:
     """Zależność od temperatury ma kształt U: ogrzewanie przy zimnie, klimatyzacja przy upale."""
     df["heating_degrees"] = (HEATING_THRESHOLD_C - df["temperature_2m"]).clip(lower=0)
     df["cooling_degrees"] = (df["temperature_2m"] - COOLING_THRESHOLD_C).clip(lower=0)
+    return add_thermal_inertia(df)
+
+
+def add_thermal_inertia(df: pd.DataFrame) -> pd.DataFrame:
+    """Średnie stopnie grzania z ostatnich 72 h (okno kończy się na bieżącej godzinie).
+
+    Bez data leakage: każda wartość pogody w tabeli to prognoza wydana 48 h przed swoją godziną,
+    a okno sięga tylko wstecz, więc wszystkie użyte prognozy były znane w chwili prognozy.
+    Okno liczone po czasie ("72h"), a nie po liczbie wierszy, bo w tabeli pogody bywają dziury
+    (np. kwiecień 2026). Przy zbyt dużej dziurze (mniej niż połowa godzin w oknie) cecha = NaN.
+    """
+    df = df.sort_index()
+    df["heating_degrees_mean_72h"] = df["heating_degrees"].rolling("72h", min_periods=36).mean()
     return df
 
 

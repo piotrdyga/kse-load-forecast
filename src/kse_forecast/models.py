@@ -130,7 +130,8 @@ CANDIDATES = [
     Candidate("xgboost_ratio", ALL_FEATURES, ratio(make_xgboost), "XGBoost, cel względny"),
     Candidate("mlp", ALL_FEATURES, make_mlp, "Sieć neuronowa z embeddingami kalendarza, cel w MW"),
     Candidate("mlp_ratio", ALL_FEATURES, ratio(make_mlp), "Sieć neuronowa z embeddingami, cel względny"),
-    # Wybrany model (CV 2026-11-28: MAE 458 MW wobec 486 MW najlepszego pojedynczego modelu).
+    # Wybrany model (CV 2026-11-28: MAE 458 MW wobec 486 MW najlepszego pojedynczego modelu;
+    # 2026-12-01 z bezwładnością cieplną i progami Eurostatu: 445 MW).
     # Sieć i XGBoost mylą się w innych miejscach (np. sieć lepiej przy mrozie, XGBoost jesienią),
     # więc średnia ich prognoz częściowo znosi błędy.
     Candidate(

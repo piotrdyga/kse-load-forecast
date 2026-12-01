@@ -2,7 +2,14 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from kse_forecast.features import add_calendar, add_lags, build_features, hourly_load
+from kse_forecast.features import (
+    THERMAL_FEATURES,
+    add_calendar,
+    add_lags,
+    add_weather_features,
+    build_features,
+    hourly_load,
+)
 
 
 def quarters(start_utc: str, periods: int) -> pd.DataFrame:
@@ -76,6 +83,39 @@ def test_lags_do_not_use_last_48_hours():
     cols = ["load_lag_48h", "load_lag_168h", "load_mean_7d"]
     pd.testing.assert_series_equal(lags.loc[t, cols], lags_tampered.loc[t, cols])
     assert lags.loc[t, "load_lag_48h"] == df.loc[t - pd.Timedelta(hours=48), "load_actual"]
+
+
+def hourly_temperature(periods: int) -> pd.DataFrame:
+    idx = pd.date_range("2025-01-01", periods=periods, freq="h", tz="UTC")
+    return pd.DataFrame({"temperature_2m": np.random.default_rng(1).normal(0, 5, periods)}, index=idx)
+
+
+def test_thermal_inertia_uses_only_past_hours():
+    """Brak data leakage: zmiana pogody PO godzinie t nie może zmienić cech w godzinie t."""
+    df = hourly_temperature(200)
+    t = df.index[100]
+    features = add_weather_features(df.copy())
+
+    tampered = df.copy()
+    tampered.loc[tampered.index > t, "temperature_2m"] = 99.0
+    features_tampered = add_weather_features(tampered)
+
+    pd.testing.assert_series_equal(
+        features.loc[t, THERMAL_FEATURES], features_tampered.loc[t, THERMAL_FEATURES]
+    )
+
+
+def test_thermal_inertia_values_and_gaps():
+    df = hourly_temperature(200)
+    features = add_weather_features(df.copy())
+    t = df.index[150]
+    window = df.loc[t - pd.Timedelta(hours=71) : t, "temperature_2m"]  # 72 h razem z bieżącą
+    expected = (15.0 - window).clip(lower=0).mean()
+    assert features.loc[t, "heating_degrees_mean_72h"] == pytest.approx(expected)
+
+    # Po długiej dziurze w danych okno ma za mało godzin, więc cecha jest pusta, a nie zmyślona.
+    with_gap = df.drop(index=df.index[100:160])
+    assert np.isnan(add_weather_features(with_gap).loc[df.index[165], "heating_degrees_mean_72h"])
 
 
 def test_build_features_rejects_gaps_in_load():

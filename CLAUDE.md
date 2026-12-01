@@ -38,7 +38,7 @@ Docelowo projekt end-to-end uruchamiany przez `docker compose up`: GCP (GCS + Bi
   - `config.py`: ścieżki, strefa czasowa, `HOLDOUT_START` (2026-09-01), `CV_FIRST_TEST_MONTH` (2025-07-01),
   - `pse.py`: klient PSE z ponawianiem zapytań, przyrostowe `update_load`, kontrola jakości `validate_load`,
   - `weather.py`: klient Open-Meteo, dwa źródła (`source="forecast"` z Previous Runs API, `"actual"` z archiwum), `weighted_average` (tylko godziny ze wszystkimi 8 miastami), `update_weather`,
-  - `features.py`: `build_features(load, weather)`, czyli 1 wiersz = 1 godzina UTC. Lagi od 48 h wzwyż, liczone przed złączeniem z pogodą. Kalendarz w Europe/Warsaw, w tym `is_bridge_day` i `is_christmas_period` (24.12–6.01). Zestawy cech: `BASE_FEATURES` (16) i `ALL_FEATURES` (18),
+  - `features.py`: `build_features(load, weather)`, czyli 1 wiersz = 1 godzina UTC. Lagi od 48 h wzwyż, liczone przed złączeniem z pogodą. Kalendarz w Europe/Warsaw, w tym `is_bridge_day` i `is_christmas_period` (24.12–6.01). Zestawy cech: `BASE_FEATURES` (16) i `ALL_FEATURES` (19, w tym `heating_degrees_mean_72h`: średnie stopnie grzania z 72 h, okno czasowe, NaN przy dziurze w pogodzie),
   - `validation.py`: `split_holdout`, `monthly_folds` (expanding window, 14 foldów), `fold_data`,
   - `models.py`: kandydaci (`CANDIDATES`) z interfejsem sklearn: `naive_week` (benchmark), `random_forest`, `xgboost`, `mlp`, każdy też w wariancie `_ratio` (cel `load / load_mean_7d`), oraz `ensemble` (średnia `mlp` + `mlp_ratio` + `xgboost_ratio`, wybrany model). Użytkownik świadomie wybrał tylko te trzy rodziny; LightGBM i ridge usunięte 2026-11-30 (są w historii gita),
   - `neural.py`: `EmbeddingMLPRegressor`, MLP w PyTorch z embeddingami `hour`/`dayofweek`/`month`, standaryzacja wejść i celu, strata L1, AdamW, early stopping na ostatnich 28 dniach treningu (chronologicznie), deterministyczny przy tym samym `random_state`,
@@ -73,6 +73,19 @@ Docelowo projekt end-to-end uruchamiany przez `docker compose up`: GCP (GCS + Bi
 
 (PSE 429 zamiast dawnych 433, bo z tabeli wypadło 129 h bez prognozy zachmurzenia w kwietniu 2026.)
 
+**Aktualizacja 2026-12-01: bezwładność cieplna.** Na nowej tabeli cech (dodatkowe ok. 35 h po kwietniowej luce wypada, bo okno 72 h ma za mało danych) ensemble bez zmian ma 454,6 MW, PSE 429,6. Wyniki ensemble:
+
+| Wariant | MAE | zima (XII–II) | poza zimą | mróz < −5 °C | foldy lepsze od PSE |
+|---|---|---|---|---|---|
+| bez cech cieplnych | 454,6 | 626 | 408 | 888 | 8/14 |
+| **+ `heating_degrees_mean_72h`, przyjęty** | **443,7** | **551** | 415 | **674** | **9/14** |
+| + średnie temperatury 24 h i 72 h oraz stopnie grzania 72 h, odrzucony | 459,3 | 581 | 426 | 715 | 6/14 |
+
+- Średnie temperatury pomagały zimą, ale szkodziły w reszcie roku. Stopnie grzania są latem równe 0.
+- Prawie cały zysk to styczeń 2026 (871 → 666 MW). W 9 z 14 miesięcy wynik jest nieco gorszy (5–20 MW, szum treningu sieci).
+- Potem próg chłodzenia zmieniony z 19 na 21 °C (Eurostat): **ensemble 444,9 MW**, 9/14 foldów lepszych od PSE. To aktualny wynik modelu.
+- Pozostałe modele z tabeli powyżej nie były liczone ponownie z nową cechą. Notebook 02 pokazuje jeszcze stan sprzed zmiany.
+
 Wnioski:
 - **Poza zimą ensemble pobija PSE** (409 wobec 429 MW). W zwykłe dni jest na poziomie PSE (434 wobec 425). Cała przewaga PSE to zima (639 wobec 431); styczeń 2026: 886 wobec 408 MW.
 - Mróz < −5 °C (577 h): mlp 977, xgboost_ratio 1055, random_forest_ratio 1126 MW, czyli sieć ekstrapoluje lepiej od drzew. Wszystkie nadal mocno zaniżają (bias +490 … +770 MW; PSE +21).
@@ -86,7 +99,7 @@ Wnioski:
 ## Kluczowe wnioski z EDA (notebook 01, dane deweloperskie)
 
 - Dane kompletne: brak braków i duplikatów, doby 92/100 kwadransów to dni zmiany czasu.
-- Zależność od temperatury jest liniowa przy zimnie: ok. +240 MW/°C poniżej ok. 15 °C, aż do −10 °C. Próg chłodzenia dane wskazują ok. 19 °C i taki jest w kodzie (od 2026-11-28; w CV wobec 22 °C różnica w granicach szumu).
+- Zależność od temperatury jest liniowa przy zimnie: ok. +240 MW/°C poniżej ok. 15 °C, aż do −10 °C. Próg chłodzenia dane wskazują ok. 19 °C. Od 2026-12-01 w kodzie są **progi z Eurostatu** (link w `features.py`): grzanie 15 °C (zgodne z EDA), chłodzenie 21 °C (baza Eurostatu), ciągła formuła max(0, …). W CV 21 °C wobec 19 °C to remis (444,9 wobec 443,7 MW).
 - Zima 2025/26 dużo mroźniejsza od 2024/25 (min. −15,6 °C wobec −9,8 °C; 513 wobec 87 godzin poniżej −5 °C).
 - Brak wyraźnego trendu po usunięciu wpływu temperatury.
 - Dni mostowe i okres 24.12–2.01: od −9 do −22% (święto w dzień roboczy średnio −23%).
@@ -96,9 +109,9 @@ Wnioski:
 
 ## Następne kroki (pomysły, w kolejności priorytetu)
 
-Zrobione: prognozy pogody zamiast faktycznej (2026-11-28), nowe modele RF / XGBoost / sieć neuronowa (2026-11-30).
+Zrobione: prognozy pogody zamiast faktycznej (2026-11-28), nowe modele RF / XGBoost / sieć neuronowa (2026-11-30), bezwładność cieplna (2026-12-01, 455 → 444 MW; zima nadal 551 wobec 431 u PSE).
 
-1. Zima: cechy bezwładności cieplnej (średnia temperatura z 24–72 h). Główne źródło przewagi PSE.
+1. ~~Zima: bezwładność cieplna~~ (zrobione). Zima dalej jest główną słabością.
 2. Dni nietypowe: Wielkanoc i święta ruchome, osobna korekta dla dni mostowych i świąt.
 3. Feature selection: ablacja grup cech w tej samej CV. **Reguła użytkownika: cecha/grupa zostaje, jeśli obniża MAE** (przy remisie rzędu kilku MW prostszy wariant). Zacząć od wiatru i opadu.
 4. Strojenie hiperparametrów w tej samej CV (Optuna) i MLflow.
