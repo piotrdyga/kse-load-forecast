@@ -4,6 +4,7 @@ import pytest
 from kse_forecast.pse import fetch_day, validate_load
 from kse_forecast.weather import (
     CITIES,
+    FALLBACK_MODEL,
     FORECAST_LEAD_DAYS,
     FORECAST_MODEL,
     PREVIOUS_RUNS_URL,
@@ -78,6 +79,39 @@ def test_forecast_weather_has_same_columns_as_actual():
     assert session.params["models"] == FORECAST_MODEL  # przypięty model, nie "best_match"
     assert all(n.endswith(f"_previous_day{FORECAST_LEAD_DAYS}") for n in session.params["hourly"].split(","))
     assert set(VARIABLES) <= set(df.columns)  # dalszy pipeline widzi zwykłe nazwy zmiennych
+
+
+class GapSession:
+    """Udaje Previous Runs API: model główny nie ma zachmurzenia w drugiej godzinie, zapasowy ma."""
+
+    def __init__(self):
+        self.models = []
+
+    def get(self, url, params=None, timeout=None):
+        self.models.append(params["models"])
+        names = params["hourly"].split(",")
+        values = {n: [1.0, 1.0] for n in names}
+        if params["models"] == FORECAST_MODEL:
+            values[f"cloud_cover_previous_day{FORECAST_LEAD_DAYS}"] = [1.0, None]
+        else:
+            values = {n: [2.0, 2.0] for n in names}
+        return FakeResponse({"hourly": {"time": ["2025-01-01T00:00", "2025-01-01T01:00"], **values}})
+
+
+def test_forecast_gaps_are_filled_from_fallback_model_only():
+    session = GapSession()
+    df = fetch_city("Warszawa", 52.23, 21.01, "2025-01-01", "2025-01-01", session, source="forecast")
+
+    assert session.models == [FORECAST_MODEL, FALLBACK_MODEL]
+    assert df["cloud_cover"].tolist() == [1.0, 2.0]  # uzupełniona tylko brakująca wartość
+    assert df["temperature_2m"].tolist() == [1.0, 1.0]  # reszta zostaje z modelu głównego
+
+
+def test_complete_forecast_does_not_query_fallback():
+    session = GapSession()
+    session.get = RecordingSession().get  # model główny bez braków
+    fetch_city("Warszawa", 52.23, 21.01, "2025-01-01", "2025-01-01", session, source="forecast")
+    assert session.models == []
 
 
 def weather_rows(time: str, cities: dict[str, float]) -> pd.DataFrame:

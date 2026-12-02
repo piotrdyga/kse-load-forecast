@@ -40,9 +40,9 @@ ALL_FEATURES = BASE_FEATURES + SPECIAL_DAY_FEATURES + THERMAL_FEATURES
 # Eurostat ma osobny próg (od kiedy liczymy) i bazę (od czego mierzymy różnicę): grzanie próg 15 °C,
 # baza 18 °C; chłodzenie próg 24 °C, baza 21 °C. Ta wersja ma skok przy progu, więc w ML używamy
 # ciągłej formuły max(0, ...) z jedną wartością: 15 °C dla grzania, 21 °C (baza) dla chłodzenia.
-# Zgodność z danymi (EDA, notebook 01): poniżej ok. 15 °C zapotrzebowanie rośnie liniowo,
-# ok. +240 MW/°C. Wcześniejszy próg chłodzenia 19 °C z EDA dawał w CV wynik w granicach szumu
-# wobec 22 °C, więc wybrany standard Eurostatu.
+# Zgodność z danymi (EDA, notebook 01, sekcja 4): poniżej ok. 15 °C zapotrzebowanie rośnie liniowo,
+# ok. +235 MW/°C. Dane wskazują próg chłodzenia ok. 19 °C, ale w CV 21 °C i 19 °C dają ten sam wynik
+# (445 wobec 444 MW), więc zostaje standard Eurostatu.
 HEATING_THRESHOLD_C = 15.0
 COOLING_THRESHOLD_C = 21.0
 
@@ -107,8 +107,9 @@ def add_thermal_inertia(df: pd.DataFrame) -> pd.DataFrame:
 
     Bez data leakage: każda wartość pogody w tabeli to prognoza wydana 48 h przed swoją godziną,
     a okno sięga tylko wstecz, więc wszystkie użyte prognozy były znane w chwili prognozy.
-    Okno liczone po czasie ("72h"), a nie po liczbie wierszy, bo w tabeli pogody bywają dziury
-    (np. kwiecień 2026). Przy zbyt dużej dziurze (mniej niż połowa godzin w oknie) cecha = NaN.
+    Okno liczone po czasie ("72h"), a nie po liczbie wierszy, bo w tabeli pogody może pojawić się
+    dziura (godziny bez kompletu pogody są pomijane). Przy zbyt dużej dziurze (mniej niż połowa godzin
+    w oknie) cecha = NaN, a nie zgadywana wartość.
     """
     df = df.sort_index()
     df["heating_degrees_mean_72h"] = df["heating_degrees"].rolling("72h", min_periods=36).mean()

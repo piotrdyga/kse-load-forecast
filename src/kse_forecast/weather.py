@@ -30,6 +30,14 @@ TIMEOUT = 120
 # prognoz od początku danych PSE i jest dostępny także w zwykłym Forecast API (produkcja).
 FORECAST_MODEL = "ecmwf_ifs025"
 
+# Model zapasowy: ten sam ECMWF IFS w wyższej rozdzielczości (9 km), z tym samym wyprzedzeniem.
+# Uzupełnia tylko wartości, których brakuje w modelu głównym (np. w archiwum brak zachmurzenia
+# 17-22.04.2026). Sprawdzone na Warszawie (II-IV 2026): korelacja zachmurzenia z modelem głównym 0,76,
+# błąd wobec pogody faktycznej MAE 21,7 pp (model główny 24,0 pp). Prognoza ECMWF sprzed 4 dni była
+# wyraźnie gorsza (korelacja 0,45). To nadal prognoza sprzed 48 h, więc bez data leakage.
+# W produkcji chroni to przed sytuacją, w której jedna zmienna nie przyjdzie z modelu głównego.
+FALLBACK_MODEL = "ecmwf_ifs"
+
 # Wyprzedzenie prognozy: wartość przewidziana 48 h przed daną godziną. Prognozę na jutro robimy
 # dziś rano, więc dla późnych godzin jutra prawdziwe wyprzedzenie to ok. 40 h. 24 h (previous_day1)
 # dawałoby modelowi lepszą pogodę, niż będzie znał w rzeczywistości. 48 h to wariant ostrożny,
@@ -76,16 +84,30 @@ def fetch_city(
     session: requests.Session,
     source: WeatherSource = "actual",
 ) -> pd.DataFrame:
-    """Pogoda godzinowa (UTC) dla jednego miasta. Kolumny mają te same nazwy dla obu źródeł."""
+    """Pogoda godzinowa (UTC) dla jednego miasta. Kolumny mają te same nazwy dla obu źródeł.
+
+    Dla prognozy braki w modelu głównym uzupełniamy tą samą zmienną z modelu zapasowego.
+    """
     params = {"latitude": lat, "longitude": lon, "start_date": start, "end_date": end, "timezone": "UTC"}
     if source == "actual":
-        url = ARCHIVE_URL
-        params["hourly"] = ",".join(VARIABLES)
+        df = _request(ARCHIVE_URL, {**params, "hourly": ",".join(VARIABLES)}, session)
     else:
-        url = PREVIOUS_RUNS_URL
         params["hourly"] = ",".join(_forecast_name(v) for v in VARIABLES)
-        params["models"] = FORECAST_MODEL
+        df = _request(PREVIOUS_RUNS_URL, {**params, "models": FORECAST_MODEL}, session)
+        missing = int(df[VARIABLES].isna().sum().sum())
+        if missing:
+            fallback = _request(PREVIOUS_RUNS_URL, {**params, "models": FALLBACK_MODEL}, session)
+            df[VARIABLES] = df[VARIABLES].fillna(fallback[VARIABLES])
+            filled = missing - int(df[VARIABLES].isna().sum().sum())
+            logger.info("%s: %d wartości z %s uzupełniono z %s", name, filled, FORECAST_MODEL, FALLBACK_MODEL)
 
+    df = df.reset_index()
+    df["city"] = name
+    return df
+
+
+def _request(url: str, params: dict, session: requests.Session) -> pd.DataFrame:
+    """Jedno zapytanie do Open-Meteo -> tabela z indeksem czasu (UTC)."""
     response = session.get(url, params=params, timeout=TIMEOUT)
     response.raise_for_status()
     df = pd.DataFrame(response.json()["hourly"])
@@ -93,8 +115,7 @@ def fetch_city(
     # cechy, modele) działała bez zmian niezależnie od źródła.
     df = df.rename(columns={_forecast_name(v): v for v in VARIABLES})
     df["time"] = pd.to_datetime(df["time"], utc=True)
-    df["city"] = name
-    return df
+    return df.set_index("time")
 
 
 def fetch_weather(

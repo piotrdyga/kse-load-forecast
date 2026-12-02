@@ -22,14 +22,18 @@ and compare against PSE's own day-ahead forecast (`load_fcst`).
 
 Weather is aggregated into one national series, weighted by city population. Models are trained and evaluated
 on **forecast** weather, because only a forecast is known when predicting tomorrow (the same information PSE
-has). The weather model is pinned to ECMWF IFS, since Open-Meteo's default `best_match` blends models
-differently over time.
+has). The weather model is pinned to ECMWF IFS 0.25°, since Open-Meteo's default `best_match` blends models
+differently over time. Values missing from that archive (e.g. cloud cover on 17–22 April 2026) are filled
+from ECMWF IFS 9 km, also issued 48 h ahead, so gaps are covered by another real forecast and never by
+observed weather.
 
 ## Method
 
 - **Features** (one row per UTC hour): calendar in Polish local time (hour, weekday, month, public holidays,
-  bridge days, Christmas period), weather and heating/cooling degrees, demand lags of **48 h or more**
-  (nothing that is unknown at forecast time).
+  bridge days, Christmas period), weather, heating/cooling degrees with
+  [Eurostat](https://ec.europa.eu/eurostat/cache/metadata/en/nrg_chdd_esms.htm) thresholds (15 °C / 21 °C),
+  **thermal inertia** (mean heating degrees over the last 72 h, because buildings cool down slowly), and demand
+  lags of **48 h or more** (nothing that is unknown at forecast time).
 - **Time handling:** everything is computed in UTC (no DST gaps or duplicates); calendar features are
   derived in `Europe/Warsaw`.
 - **Validation:** expanding-window cross-validation with 14 monthly folds (2025-07 to 2026-08); each model
@@ -39,7 +43,7 @@ differently over time.
 
 ## Models
 
-Three model families, all on the same 18 features, each with a target in MW and a relative target
+Three model families, all on the same 19 features, each with a target in MW and a relative target
 (`load / mean load of the last 7 days`):
 
 - **Random forest** (bagging),
@@ -53,20 +57,22 @@ The selected model is an **ensemble**: the average of the neural network (both t
 
 | Model | MAE [MW] | Bias [MW] | Months better than PSE |
 |---|---|---|---|
-| PSE official forecast | 429 | −152 | – |
-| **Ensemble** (neural net + XGBoost) | **458** | +40 | 8 / 14 |
-| Neural network (MLP with embeddings) | 486 | +52 | 5 / 14 |
-| XGBoost (relative target) | 522 | +29 | 5 / 14 |
-| Random forest (relative target) | 577 | +24 | 3 / 14 |
-| Naive (same hour last week) | 994 | +13 | 0 / 14 |
+| PSE official forecast | 433 | −157 | – |
+| **Ensemble** (neural net + XGBoost) | **442** | +42 | 9 / 14 |
+| Neural network (relative target) | 473 | +63 | 5 / 14 |
+| XGBoost (relative target) | 513 | +40 | 4 / 14 |
+| Random forest | 570 | +80 | 3 / 14 |
+| Naive (same hour last week) | 990 | +5 | 0 / 14 |
 
 Key findings:
-- **Outside winter the ensemble beats PSE** (MAE 409 vs 429 MW); on ordinary days it is on par (434 vs 425 MW).
-- The whole gap comes from winter (639 vs 431 MW), especially frost: the 2025/26 winter was much colder than
-  anything in the training history. The neural network extrapolates better than tree models (MAE below −5 °C:
-  977 vs 1055 for XGBoost and 1126 for random forest), but all models still underestimate demand in frost.
-- Bridge days, holidays and the Christmas period remain 1.6–2.3× harder for the model than for PSE.
-- Weather-forecast uncertainty costs the ensemble only ~15 MW (443 MW with observed weather vs 458 MW with
+- **Outside winter the ensemble beats PSE** (MAE 415 vs 434 MW); on ordinary days it is on par (423 vs 429 MW).
+- The gap comes from winter (544 vs 431 MW), especially frost: the 2025/26 winter was much colder than
+  anything in the training history. The neural network extrapolates far better than tree models (MAE below
+  −5 °C: 645–753 vs 1023 for XGBoost and 1145 for random forest), but all models still underestimate demand
+  in frost.
+- The thermal inertia feature cut the ensemble's frost error from about 890 to about 670 MW.
+- Bridge days, holidays and the Christmas period remain 1.4–1.9× harder for the model than for PSE.
+- Weather-forecast uncertainty costs the ensemble only ~7 MW (435 MW with observed weather vs 442 MW with
   forecasts), so the comparison with PSE is fair.
 
 ## Project structure
