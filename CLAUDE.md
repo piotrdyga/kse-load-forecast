@@ -82,6 +82,7 @@ Wnioski:
 - **Poza zimą ensemble pobija PSE** (409 wobec 434 MW). W zwykłe dni jest minimalnie lepszy (418 wobec 429). Przewaga PSE to zima (546 wobec 431); styczeń 2026: 664 wobec 408 MW.
 - Mróz < −5 °C (551 h): ensemble 655, mlp_ratio 673, mlp 747, xgboost_ratio 1014, random_forest_ratio 1149 MW (PSE 408), czyli sieć ekstrapoluje dużo lepiej od drzew. Bias przy mrozie: ensemble +355, sieci ok. +200, drzewa +660 … +724 MW (PSE +30).
 - Dni nietypowe 1,4–2,1 razy gorsze niż PSE (mostowe 1034 wobec 484, święta 854 wobec 530, 24.12–6.01: 765 wobec 546). Kwiecień 2026 słaby (628 wobec 473 MW, Wielkanoc).
+- Skażenie lagu tygodniowego (2026-12-03): zwykłe dni, dla których lag 168 h trafia w dzień nietypowy (456 h), mają MAE 831 wobec 380 MW u PSE i bias ok. +590 MW (model zaniża, bo „pamięta” niski poziom ze święta), co daje ok. +20 MW całego MAE. Lag 48 h w tej samej sytuacji kosztuje tylko ok. 1 MW (model mu mniej ufa), więc zostaje bez zmian.
 - Od 8:00 do 23:00 ensemble jest na poziomie PSE albo lepszy (różnica od −32 do +8 MW, lepszy w 14 z 16 godzin). Cała strata jest w nocy i rano (0–7, ok. 20–55 MW).
 - Koszt niepewności pogody: ensemble 434 MW (pogoda faktyczna) wobec 438 MW (prognoza), czyli tylko ok. 5 MW (sieć 17, XGBoost 5). Porównanie z PSE jest uczciwe.
 - Permutation importance (ensemble, 4 foldy): kalendarz ok. 1430 MW, lag 168 h 670, lag 48 h 310, święta 255, temperatura 150, słońce/zachmurzenie 150, średnia 7 dni 90, bezwładność cieplna 23 (styczeń 65, lato i jesień ok. 0), wiatr i opad 25 MW (kandydat do usunięcia).
@@ -102,7 +103,8 @@ Wnioski:
 
 Zrobione: prognozy pogody zamiast faktycznej (2026-11-28), nowe modele RF / XGBoost / sieć neuronowa (2026-11-30), bezwładność cieplna i progi Eurostatu (2026-12-01), model zapasowy prognozy pogody i EDA na prognozie z porównaniem z pogodą faktyczną (2026-12-02), geografia pogody: 16 stolic województw z wagami z GUS (2026-12-02). Zima dalej jest główną słabością (546 wobec 431 u PSE).
 
-1. Dni nietypowe: Wielkanoc i święta ruchome, osobna korekta dla dni mostowych i świąt.
+1. Dni nietypowe: Wielkanoc i święta ruchome, osobna korekta dla dni mostowych i świąt; kandydat z prostą intuicją: „dzień przed świętem” (np. piątek 14.08.2026 przed świętem w sobotę, jeden z najgorszych dni). Kryterium przyjęcia ustalać przed eksperymentem.
+   **Odrzucone 2026-12-03: „czysty” lag 168 h** (gdy tydzień temu był dzień nietypowy, wziąć dzień sprzed 2 lub 3 tygodni). Średnie MAE z 3 ziaren (42, 1, 2): zwykły lag 439,4 (±1,1); czysty lag dla wszystkich dni 446,5 (±4,1), bo w dniach nietypowych lag z nietypowego dnia był trafną wskazówką (np. Sylwester ← Wigilia); czysty lag tylko dla zwykłych dni 436,7 (±10,1: 441,5 / 425,1 / 443,6, czyli gorzej przy 2 z 3 ziaren). W grupie docelowej błąd spadał 831 → 600 MW, ale model tracił w pozostałych godzinach i stawał się niestabilny. Kryterium z góry (poprawa > 2–3 MW szumu) niespełnione; kod nie wszedł do repo. W modelu zostają zwykłe lagi 48 h i 168 h.
 2. Feature selection: ablacja grup cech w tej samej CV. **Reguła użytkownika: cecha/grupa zostaje, jeśli obniża MAE** (przy remisie rzędu kilku MW prostszy wariant; ze względu na szum porównywać na kilku ziarnach). Zacząć od wiatru i opadu.
 3. Strojenie hiperparametrów w tej samej CV (Optuna) i MLflow.
 4. Lag DST: lagi liczone w godzinach UTC w tygodniu po zmianie czasu porównują godziny przesunięte o 1 h (drobny efekt).
