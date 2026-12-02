@@ -28,9 +28,9 @@ Docelowo projekt end-to-end uruchamiany przez `docker compose up`: GCP (GCS + Bi
 ## Dane
 
 - **PSE API** `https://api.raporty.pse.pl/api/kse-load` (OData, bez klucza). Filtr `$filter=business_date eq 'YYYY-MM-DD'`, stronicowanie przez `nextLink`. Rekordy co 15 min (96/dobę; 92 i 100 w dni zmiany czasu). Dane dopiero od **2024-06-14**. Kolumny: `dtime` i `dtime_utc` (**koniec** kwadransa), `load_actual` (target, MW), `load_fcst` (prognoza PSE = benchmark), `business_date`.
-- **Open-Meteo archive** `https://archive-api.open-meteo.com/v1/archive`: pogoda godzinowa (UTC) dla 8 miast (Warszawa, Kraków, Wrocław, Łódź, Poznań, Gdańsk, Szczecin, Katowice), średnia ważona liczbą ludności. Zmienne: temperature_2m, apparent_temperature, shortwave_radiation, cloud_cover, wind_speed_10m, precipitation.
-- **Open-Meteo Previous Runs** `https://previous-runs-api.open-meteo.com/v1/forecast`: archiwalne **prognozy** pogody, model przypięty `ecmwf_ifs025` (`best_match` miesza modele i zmienia się w czasie), zmienne `*_previous_day2`, czyli wartość prognozowana 48 h wcześniej (wariant ostrożny, bo prawdziwe wyprzedzenie prognozy na jutro to do ok. 40 h). Od 2024-06-14. **Na prognozie pogody trenujemy i oceniamy** (`features.parquet`). Pogoda faktyczna zostaje tylko do porównania (`features_actual_weather.parquet`). Błąd prognozy temperatury (średnia z 8 miast, dane deweloperskie): MAE 0,58 °C, zimą 0,68, w mrozie < −5 °C ok. 1,1 °C (prognoza wtedy o ok. 0,7 °C za zimna); dla samej Warszawy 0,94 °C (24 h: 0,73, 7 dni: 2,62). Najsłabsze jest zachmurzenie (korelacja 0,78, prognoza zaniża o ok. 11 pp). Luka: w archiwum brak `cloud_cover` z `ecmwf_ifs025` 17–22.04.2026 (129 h we wszystkich miastach). Uzupełnia ją **model zapasowy** `ecmwf_ifs` (ECMWF 9 km, też `previous_day2`, `FALLBACK_MODEL` w `weather.py`); na Warszawie II–IV 2026 korelacja z modelem głównym 0,76 i MAE wobec faktycznego 21,7 pp (główny 24,0; ECMWF sprzed 4 dni 30,6). Pogody faktycznej do łatania nie używamy (leakage). Tabela cech jest kompletna (0 brakujących godzin).
-- Pogoda dla Polski = średnia z 8 miast ważona ludnością miasta (Warszawa 33%, Katowice 5%). Znane słabości: Śląsk i Trójmiasto niedoważone (ludność miasta, nie aglomeracji), brak wschodu kraju.
+- **Open-Meteo archive** `https://archive-api.open-meteo.com/v1/archive`: pogoda godzinowa (UTC) dla 16 stolic województw (`VOIVODESHIP_CAPITALS` w `weather.py`). Zmienne: temperature_2m, apparent_temperature, shortwave_radiation, cloud_cover, wind_speed_10m, precipitation.
+- **Open-Meteo Previous Runs** `https://previous-runs-api.open-meteo.com/v1/forecast`: archiwalne **prognozy** pogody, model przypięty `ecmwf_ifs025` (`best_match` miesza modele i zmienia się w czasie), zmienne `*_previous_day2`, czyli wartość prognozowana 48 h wcześniej (wariant ostrożny, bo prawdziwe wyprzedzenie prognozy na jutro to do ok. 40 h). Od 2024-06-14. **Na prognozie pogody trenujemy i oceniamy** (`features.parquet`). Pogoda faktyczna zostaje tylko do porównania (`features_actual_weather.parquet`). Błąd prognozy temperatury (średnia z 16 miast, dane deweloperskie): MAE 0,53 °C, zimą 0,61, w mrozie < −5 °C ok. 0,9 °C (prognoza wtedy o ok. 0,6 °C za zimna); dla samej Warszawy 0,94 °C (24 h: 0,73, 7 dni: 2,62). Średnia z wielu miast jest dokładniejsza od pojedynczego miasta, bo błędy częściowo się znoszą. Najsłabsze jest zachmurzenie (korelacja 0,81, prognoza zaniża o ok. 11 pp). Luka: w archiwum brak `cloud_cover` z `ecmwf_ifs025` 17–22.04.2026 (129 h we wszystkich miastach). Uzupełnia ją **model zapasowy** `ecmwf_ifs` (ECMWF 9 km, też `previous_day2`, `FALLBACK_MODEL` w `weather.py`); na Warszawie II–IV 2026 korelacja z modelem głównym 0,76 i MAE wobec faktycznego 21,7 pp (główny 24,0; ECMWF sprzed 4 dni 30,6). Pogody faktycznej do łatania nie używamy (leakage). Tabela cech jest kompletna (0 brakujących godzin).
+- **Pogoda dla Polski** = średnia z 16 stolic województw (przy dwóch stolicach większe miasto: Bydgoszcz, Zielona Góra) ważona **zużyciem prądu w województwie bez sektora energetycznego** (GUS, Bank Danych Lokalnych, temat P1675, rok 2025: zmienna 8863 „ogółem” minus 8865 „sektor energetyczny” = dział 35 PKD, czyli elektrownie i ich potrzeby własne, oraz górnictwo; linki do API w `weather.py`). Uzasadnienie: waga ma oddawać wpływ lokalnej pogody, a elektrownie i kopalnie pracują w trybie ciągłym i zależą od zapotrzebowania całego kraju, nie od pogody w regionie (w prognozowanym zapotrzebowaniu dalej są, model zna je z lagów). Udziały m.in. Warszawa 17,6%, Katowice 14,1%, Łódź 5,7%, wschód (Lublin, Rzeszów, Białystok) 9,8%. Wagi aktualizować raz w roku (zmieniają się powoli, ludność województw o ok. 0,5% rocznie). Eksperyment 2026-12-02 (CV, ensemble): 8 miast z ludnością miasta 442,2; 16 stolic z ludnością województwa 438,8, ze zużyciem ogółem 439,0, **bez energetyki 435,7**. Sprawdzenie na tych samych danych i 3 ziarnach losowości: 439,4 wobec 444,6 MW (8 miast), lepszy przy każdym ziarnie; zysk poza zimą (ok. −9 MW), zimą w granicach szumu. Wcześniejszy pozorny zysk zimowy (mróz 656 → 607) okazał się szumem: ponowne pobranie danych zmieniło tylko opad (maks. 0,03 mm), a MAE zmieniło się o 2,4 MW, zima o 17 MW. Możliwe rozwinięcie, świadomie nietestowane (ryzyko dopasowania wag do CV): tylko gospodarstwa domowe i usługi (zmienne 8867, 8869).
 - Folder `data/` **nie jest w gicie** (.gitignore). Odtwarza się go poleceniami `python -m kse_forecast update-data` i `python -m kse_forecast build-features`. Pierwsze pobranie trwa kilka minut (ok. 900 zapytań do PSE), kolejne dociągają tylko brakujące dni.
 
 ## Struktura repo
@@ -38,7 +38,7 @@ Docelowo projekt end-to-end uruchamiany przez `docker compose up`: GCP (GCS + Bi
 - `src/kse_forecast/` (pakiet instalowany przez `pip install -e .`, więc bez `sys.path.append`):
   - `config.py`: ścieżki, strefa czasowa, `HOLDOUT_START` (2026-09-01), `CV_FIRST_TEST_MONTH` (2025-07-01),
   - `pse.py`: klient PSE z ponawianiem zapytań, przyrostowe `update_load`, kontrola jakości `validate_load`,
-  - `weather.py`: klient Open-Meteo, dwa źródła (`source="forecast"` z Previous Runs API, `"actual"` z archiwum), model zapasowy `FALLBACK_MODEL` uzupełniający braki prognozy, `weighted_average` (tylko godziny ze wszystkimi 8 miastami), `update_weather` (przy istniejącym pliku odświeża tylko ostatnie 7 dni; pełne ponowne pobranie wymaga usunięcia pliku),
+  - `weather.py`: klient Open-Meteo, dwa źródła (`source="forecast"` z Previous Runs API, `"actual"` z archiwum), model zapasowy `FALLBACK_MODEL` uzupełniający braki prognozy, `CITIES` z wagami z GUS, `weighted_average` (tylko godziny ze wszystkimi 16 miastami), `update_weather` (przy istniejącym pliku odświeża tylko ostatnie 7 dni; pełne ponowne pobranie wymaga usunięcia pliku),
   - `features.py`: `build_features(load, weather)`, czyli 1 wiersz = 1 godzina UTC. Lagi od 48 h wzwyż, liczone przed złączeniem z pogodą. Kalendarz w Europe/Warsaw, w tym `is_bridge_day` i `is_christmas_period` (24.12–6.01). Zestawy cech: `BASE_FEATURES` (16) i `ALL_FEATURES` (19, w tym `heating_degrees_mean_72h`: średnie stopnie grzania z 72 h, okno czasowe, NaN przy dziurze w pogodzie),
   - `validation.py`: `split_holdout`, `monthly_folds` (expanding window, 14 foldów), `fold_data`,
   - `models.py`: kandydaci (`CANDIDATES`) z interfejsem sklearn: `naive_week` (benchmark), `random_forest`, `xgboost`, `mlp`, każdy też w wariancie `_ratio` (cel `load / load_mean_7d`), oraz `ensemble` (średnia `mlp` + `mlp_ratio` + `xgboost_ratio`, wybrany model). Użytkownik świadomie wybrał tylko te trzy rodziny; LightGBM i ridge usunięte 2026-11-30 (są w historii gita),
@@ -59,50 +59,51 @@ Docelowo projekt end-to-end uruchamiany przez `docker compose up`: GCP (GCS + Bi
 - **CV:** expanding window, foldy miesięczne 2025-07 … 2026-08 (14). Model trenowany od nowa przed każdym miesiącem na wszystkich wcześniejszych danych.
 - Bias = rzeczywiste − prognoza, więc **plus znaczy, że model zaniża**.
 
-## Aktualne wyniki CV (stan na 2026-12-02, notebook 02; pogoda = prognoza 48 h w treningu i teście, 19 cech, pełne dane)
+## Aktualne wyniki CV (stan na 2026-12-02, notebook 02; pogoda = prognoza 48 h z 16 stolic województw, 19 cech, ziarno 42)
 
 | Model | MAE [MW] | bias [MW] | foldy lepsze od PSE |
 |---|---|---|---|
 | PSE | 433 | −157 | – |
-| **ensemble** (mlp + mlp_ratio + xgboost_ratio), wybrany | **442** | +42 | 9/14 |
-| mlp_ratio | 473 | +63 | 5/14 |
-| mlp | 479 | +23 | 4/14 |
-| xgboost_ratio | 513 | +40 | 4/14 |
-| xgboost | 528 | +110 | 2/14 |
-| random_forest | 570 | +80 | 3/14 |
-| random_forest_ratio | 578 | +22 | 3/14 |
+| **ensemble** (mlp + mlp_ratio + xgboost_ratio), wybrany | **438** | +57 | 8/14 |
+| mlp_ratio | 468 | +73 | 7/14 |
+| mlp | 477 | +60 | 7/14 |
+| xgboost_ratio | 509 | +37 | 6/14 |
+| xgboost | 520 | +113 | 2/14 |
+| random_forest | 564 | +86 | 3/14 |
+| random_forest_ratio | 572 | +23 | 3/14 |
 | naive_week | 990 | +5 | 0/14 |
 
-Historia zmian wyniku ensemble (szczegóły w historii gita): 458 MW (2026-11-30) → bezwładność cieplna `heating_degrees_mean_72h` (eksperyment 2026-12-01 na danych z kwietniową luką: 455 → 444; mróz < −5 °C 888 → 674; odrzucone średnie temperatury 24 h i 72 h: 459, bo szkodziły poza zimą) → progi Eurostatu (remis z 19 °C) → uzupełnienie luki w prognozie zachmurzenia (wróciło 164 h z kwietnia 2026, także PSE 429 → 433) → **442 MW**.
-Rozbicie: realna poprawa modelu to tylko bezwładność cieplna (ok. −11 MW). Reszta to zmiana zbioru oceny: przywrócone godziny po Wielkanocy były łatwe dla nas (ok. 375 MW) i trudne dla PSE (ok. 650 MW); ok. 3 MW różnicy wyszło też przy liczeniu tej samej wersji na innym komputerze (Python 3.14 na PC).
+Historia zmian wyniku ensemble (szczegóły w historii gita): 458 MW (2026-11-30) → bezwładność cieplna `heating_degrees_mean_72h` (eksperyment 2026-12-01 na danych z kwietniową luką: 455 → 444; mróz < −5 °C 888 → 674; odrzucone średnie temperatury 24 h i 72 h: 459, bo szkodziły poza zimą) → progi Eurostatu (remis z 19 °C) → uzupełnienie luki w prognozie zachmurzenia (wróciło 164 h z kwietnia 2026, także PSE 429 → 433) → 442 MW → geografia: 16 stolic województw z wagami z GUS (2026-12-02) → **438 MW**.
+Rozbicie 458 → 442: realna poprawa modelu to tylko bezwładność cieplna (ok. −11 MW). Reszta to zmiana zbioru oceny: przywrócone godziny po Wielkanocy były łatwe dla nas (ok. 375 MW) i trudne dla PSE (ok. 650 MW); ok. 3 MW różnicy wyszło też przy liczeniu tej samej wersji na innym komputerze (Python 3.14 na PC). Geografia: średnio −5 MW na 3 ziarnach (444,6 → 439,4), wyłącznie poza zimą.
+
+**Szum wyniku (ważne przy porównywaniu wariantów):** ten sam model z innym ziarnem losowości daje MAE różniące się o kilka MW (odchylenie standardowe 1–3 MW; zima 6–11 MW, czyli zimowe liczby skaczą o 10–20 MW). Także drobna zmiana danych (opad różny o ≤ 0,03 mm po ponownym pobraniu z Open-Meteo) zmieniła MAE o 2,4 MW. Różnice rzędu 2–3 MW to remis; warianty porównywać na kilku ziarnach (w skrypcie eksperymentu: nadpisać `models.RANDOM_STATE` i `models.XGB_PARAMS["random_state"]`). Przy tych samych danych i ziarnie wyniki są w pełni powtarzalne.
 
 Wnioski:
-- **Poza zimą ensemble pobija PSE** (415 wobec 434 MW). W zwykłe dni jest na poziomie PSE (423 wobec 429). Przewaga PSE to zima (544 wobec 431); styczeń 2026: 646 wobec 408 MW.
-- Mróz < −5 °C (577 h): ensemble 656, mlp_ratio 645, mlp 753, xgboost_ratio 1023, random_forest_ratio 1145 MW (PSE 411), czyli sieć ekstrapoluje dużo lepiej od drzew. Bias przy mrozie: ensemble +301, sieci +81 … +153, drzewa +670 … +710 MW (PSE +21).
-- Dni nietypowe 1,4–1,9 razy gorsze niż PSE (mostowe 937 wobec 484, święta 866 wobec 530, 24.12–6.01: 767 wobec 546). Kwiecień 2026 słaby (630 wobec 473 MW, Wielkanoc).
-- Od 8:00 do 23:00 ensemble jest na poziomie PSE albo lepszy (różnica od −28 do +11 MW). Cała strata jest w nocy i rano (0–7, ok. 25–70 MW).
-- Koszt niepewności pogody: ensemble 435 MW (pogoda faktyczna) wobec 442 MW (prognoza), czyli tylko ok. 7 MW (sieć 20, XGBoost 2). Porównanie z PSE jest uczciwe.
-- Permutation importance (ensemble, 4 foldy): kalendarz ok. 1370 MW, lag 168 h 690, lag 48 h 310, święta 255, temperatura 150, słońce/zachmurzenie 145, średnia 7 dni 80, bezwładność cieplna 22 (styczeń 57, lato 0), wiatr i opad tylko 20 MW (kandydat do usunięcia).
-- Cel względny pomaga sieci i XGBoost (6 i 14 MW) i obniża bias drzew. Ensemble jest o 30 MW lepszy od najlepszego składnika.
-- Wyniki są w pełni powtarzalne (te same liczby w kolejnych uruchomieniach).
+- **Poza zimą ensemble pobija PSE** (409 wobec 434 MW). W zwykłe dni jest minimalnie lepszy (418 wobec 429). Przewaga PSE to zima (546 wobec 431); styczeń 2026: 664 wobec 408 MW.
+- Mróz < −5 °C (551 h): ensemble 655, mlp_ratio 673, mlp 747, xgboost_ratio 1014, random_forest_ratio 1149 MW (PSE 408), czyli sieć ekstrapoluje dużo lepiej od drzew. Bias przy mrozie: ensemble +355, sieci ok. +200, drzewa +660 … +724 MW (PSE +30).
+- Dni nietypowe 1,4–2,1 razy gorsze niż PSE (mostowe 1034 wobec 484, święta 854 wobec 530, 24.12–6.01: 765 wobec 546). Kwiecień 2026 słaby (628 wobec 473 MW, Wielkanoc).
+- Od 8:00 do 23:00 ensemble jest na poziomie PSE albo lepszy (różnica od −32 do +8 MW, lepszy w 14 z 16 godzin). Cała strata jest w nocy i rano (0–7, ok. 20–55 MW).
+- Koszt niepewności pogody: ensemble 434 MW (pogoda faktyczna) wobec 438 MW (prognoza), czyli tylko ok. 5 MW (sieć 17, XGBoost 5). Porównanie z PSE jest uczciwe.
+- Permutation importance (ensemble, 4 foldy): kalendarz ok. 1430 MW, lag 168 h 670, lag 48 h 310, święta 255, temperatura 150, słońce/zachmurzenie 150, średnia 7 dni 90, bezwładność cieplna 23 (styczeń 65, lato i jesień ok. 0), wiatr i opad 25 MW (kandydat do usunięcia).
+- Cel względny pomaga sieci i XGBoost (9 i 12 MW) i obniża bias drzew. Ensemble jest o 30 MW lepszy od najlepszego składnika.
 
 ## Kluczowe wnioski z EDA (notebook 01, dane deweloperskie, prognoza pogody)
 
 - Dane kompletne: brak braków i duplikatów, doby 92/100 kwadransów to dni zmiany czasu.
-- Zależność od temperatury jest liniowa przy zimnie: ok. +235 MW/°C poniżej ok. 15 °C, aż do −10 °C (na pogodzie faktycznej 240). Próg chłodzenia dane wskazują ok. 19 °C. W kodzie są **progi z Eurostatu** (link w `features.py`): grzanie 15 °C (zgodne z EDA), chłodzenie 21 °C (baza Eurostatu), ciągła formuła max(0, …). W CV 21 °C wobec 19 °C to remis.
-- Zima 2025/26 dużo mroźniejsza od 2024/25 (wg prognozy min. −18,3 °C wobec −10,3 °C; 577 wobec 71 godzin poniżej −5 °C; pogoda faktyczna: −15,6 wobec −9,8 °C).
+- Zależność od temperatury jest liniowa przy zimnie: ok. +237 MW/°C poniżej ok. 15 °C, aż do −10 °C (na pogodzie faktycznej 239). Próg chłodzenia dane wskazują ok. 19 °C. W kodzie są **progi z Eurostatu** (link w `features.py`): grzanie 15 °C (zgodne z EDA), chłodzenie 21 °C (baza Eurostatu), ciągła formuła max(0, …). W CV 21 °C wobec 19 °C to remis.
+- Zima 2025/26 dużo mroźniejsza od 2024/25 (wg prognozy min. −17,5 °C wobec −10,9 °C; 551 wobec 79 godzin poniżej −5 °C; pogoda faktyczna: −15,0 wobec −10,3 °C, 499 wobec 94 h).
 - Brak wyraźnego trendu po usunięciu wpływu temperatury.
 - Dni mostowe i okres 24.12–2.01: od −9 do −22% (święto w dzień roboczy średnio −23%).
-- W słoneczne letnie południa zapotrzebowanie jest niższe mimo wyższej temperatury (PV za licznikiem): na pogodzie faktycznej ok. −430 MW, na prognozie ok. −200 do −300 MW i mniej regularnie (prognoza źle przypisuje część dni).
+- W słoneczne letnie południa zapotrzebowanie jest niższe mimo wyższej temperatury (PV za licznikiem): na pogodzie faktycznej ok. −380 do −440 MW, na prognozie od −130 do −440 MW i mniej regularnie (prognoza źle przypisuje część dni).
 - Autokorelacja: lag 168 h = 0,88, lag 48 h = 0,63, lag 336 h = 0,83.
 - PSE: MAE ok. 410 MW, największy błąd w południe (ok. 630 MW), latem i w święta; systematycznie zawyża.
 
 ## Następne kroki (pomysły, w kolejności priorytetu)
 
-Zrobione: prognozy pogody zamiast faktycznej (2026-11-28), nowe modele RF / XGBoost / sieć neuronowa (2026-11-30), bezwładność cieplna i progi Eurostatu (2026-12-01), model zapasowy prognozy pogody i EDA na prognozie z porównaniem z pogodą faktyczną (2026-12-02). Zima dalej jest główną słabością (544 wobec 431 u PSE).
+Zrobione: prognozy pogody zamiast faktycznej (2026-11-28), nowe modele RF / XGBoost / sieć neuronowa (2026-11-30), bezwładność cieplna i progi Eurostatu (2026-12-01), model zapasowy prognozy pogody i EDA na prognozie z porównaniem z pogodą faktyczną (2026-12-02), geografia pogody: 16 stolic województw z wagami z GUS (2026-12-02). Zima dalej jest główną słabością (546 wobec 431 u PSE).
 
 1. Dni nietypowe: Wielkanoc i święta ruchome, osobna korekta dla dni mostowych i świąt.
-2. Feature selection: ablacja grup cech w tej samej CV. **Reguła użytkownika: cecha/grupa zostaje, jeśli obniża MAE** (przy remisie rzędu kilku MW prostszy wariant). Zacząć od wiatru i opadu.
+2. Feature selection: ablacja grup cech w tej samej CV. **Reguła użytkownika: cecha/grupa zostaje, jeśli obniża MAE** (przy remisie rzędu kilku MW prostszy wariant; ze względu na szum porównywać na kilku ziarnach). Zacząć od wiatru i opadu.
 3. Strojenie hiperparametrów w tej samej CV (Optuna) i MLflow.
 4. Lag DST: lagi liczone w godzinach UTC w tygodniu po zmianie czasu porównują godziny przesunięte o 1 h (drobny efekt).
 5. Ocena na holdoucie, potem pipeline produkcyjny (Airflow, FastAPI, GCP, Docker). W produkcji: Forecast API z tym samym modelem (`ecmwf_ifs025`) i modelem zapasowym (`ecmwf_ifs`), archiwizować każdą pobraną prognozę pogody. W Dockerze (Linux) instalować torch w wersji CPU (komentarz w requirements.txt).

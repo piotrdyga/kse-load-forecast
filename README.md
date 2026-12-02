@@ -17,10 +17,15 @@ and compare against PSE's own day-ahead forecast (`load_fcst`).
 | Source | What | Resolution |
 |---|---|---|
 | [PSE API](https://api.raporty.pse.pl/api/kse-load) (`kse-load`) | actual demand (target) and PSE forecast (benchmark), since 2024-06-14 | 15 min |
-| [Open-Meteo Previous Runs](https://open-meteo.com/en/docs/previous-runs-api) | archived **weather forecasts** (ECMWF IFS, issued 48 h ahead): temperature, apparent temperature, solar radiation, cloud cover, wind, precipitation for the 8 largest cities | 1 h |
+| [Open-Meteo Previous Runs](https://open-meteo.com/en/docs/previous-runs-api) | archived **weather forecasts** (ECMWF IFS, issued 48 h ahead): temperature, apparent temperature, solar radiation, cloud cover, wind, precipitation for the 16 voivodeship capitals | 1 h |
+| [GUS Local Data Bank](https://bdl.stat.gov.pl) (Statistics Poland) | electricity consumption by voivodeship, 2025 (variables [8863](https://bdl.stat.gov.pl/api/v1/data/by-variable/8863?unit-level=2&year=2025&format=json) total and [8865](https://bdl.stat.gov.pl/api/v1/data/by-variable/8865?unit-level=2&year=2025&format=json) energy sector), used as regional weights | yearly |
 | [Open-Meteo archive](https://open-meteo.com/en/docs/historical-weather-api) | the same variables as *observed* weather, used only as a reference | 1 h |
 
-Weather is aggregated into one national series, weighted by city population. Models are trained and evaluated
+Weather is aggregated into one national series: each of the 16 voivodeships is represented by its capital and
+weighted by its electricity consumption **excluding the energy sector** (power plants' own use and mining), because
+that consumption runs around the clock and follows national demand rather than the local weather. In
+cross-validation this beat both the previous 8-city population weighting and weighting by population or total
+consumption of the voivodeship. Models are trained and evaluated
 on **forecast** weather, because only a forecast is known when predicting tomorrow (the same information PSE
 has). The weather model is pinned to ECMWF IFS 0.25°, since Open-Meteo's default `best_match` blends models
 differently over time. Values missing from that archive (e.g. cloud cover on 17–22 April 2026) are filled
@@ -58,22 +63,27 @@ The selected model is an **ensemble**: the average of the neural network (both t
 | Model | MAE [MW] | Bias [MW] | Months better than PSE |
 |---|---|---|---|
 | PSE official forecast | 433 | −157 | – |
-| **Ensemble** (neural net + XGBoost) | **442** | +42 | 9 / 14 |
-| Neural network (relative target) | 473 | +63 | 5 / 14 |
-| XGBoost (relative target) | 513 | +40 | 4 / 14 |
-| Random forest | 570 | +80 | 3 / 14 |
+| **Ensemble** (neural net + XGBoost) | **438** | +57 | 8 / 14 |
+| Neural network (relative target) | 468 | +73 | 7 / 14 |
+| XGBoost (relative target) | 509 | +37 | 6 / 14 |
+| Random forest | 564 | +86 | 3 / 14 |
 | Naive (same hour last week) | 990 | +5 | 0 / 14 |
 
 Key findings:
-- **Outside winter the ensemble beats PSE** (MAE 415 vs 434 MW); on ordinary days it is on par (423 vs 429 MW).
-- The gap comes from winter (544 vs 431 MW), especially frost: the 2025/26 winter was much colder than
+- **Outside winter the ensemble beats PSE** (MAE 409 vs 434 MW); on ordinary days it is slightly better
+  (418 vs 429 MW).
+- The gap comes from winter (546 vs 431 MW), especially frost: the 2025/26 winter was much colder than
   anything in the training history. The neural network extrapolates far better than tree models (MAE below
-  −5 °C: 645–753 vs 1023 for XGBoost and 1145 for random forest), but all models still underestimate demand
+  −5 °C: 673–747 vs 1014 for XGBoost and 1149 for random forest), but all models still underestimate demand
   in frost.
 - The thermal inertia feature cut the ensemble's frost error from about 890 to about 670 MW.
-- Bridge days, holidays and the Christmas period remain 1.4–1.9× harder for the model than for PSE.
-- Weather-forecast uncertainty costs the ensemble only ~7 MW (435 MW with observed weather vs 442 MW with
+- Weighting weather by regional electricity use (16 voivodeship capitals instead of the 8 largest cities by
+  population) lowered MAE by ~5 MW on average over 3 random seeds (445 → 439 MW), entirely outside winter.
+- Bridge days, holidays and the Christmas period remain 1.4–2.1× harder for the model than for PSE.
+- Weather-forecast uncertainty costs the ensemble only ~5 MW (434 MW with observed weather vs 438 MW with
   forecasts), so the comparison with PSE is fair.
+- Results carry a few MW of noise (random seed, tiny data revisions; winter figures move by 10–20 MW), so
+  variants differing by 2–3 MW are treated as a tie and compared over several seeds.
 
 ## Project structure
 
@@ -81,7 +91,7 @@ Key findings:
 src/kse_forecast/
     config.py        paths, time zone, holdout and CV settings
     pse.py           PSE API client, incremental update, data quality checks
-    weather.py       Open-Meteo client, population-weighted national average
+    weather.py       Open-Meteo client, national average weighted by regional electricity use (GUS)
     features.py      feature table (1 row = 1 hour)
     validation.py    holdout split and monthly expanding-window CV folds
     models.py        candidate models (sklearn-compatible): random forest, XGBoost, neural net, ensemble

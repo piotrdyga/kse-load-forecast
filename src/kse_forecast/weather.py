@@ -1,4 +1,4 @@
-"""Pogoda godzinowa z Open-Meteo dla 8 dużych miast i jej średnia ważona dla Polski.
+"""Pogoda godzinowa z Open-Meteo dla 16 stolic województw i jej średnia ważona dla Polski.
 
 Dwa źródła:
 - "actual": pogoda faktyczna (archiwum Open-Meteo), tylko do porównania,
@@ -48,16 +48,54 @@ FORECAST_LEAD_DAYS = 2
 # pobieramy ponownie cały ostatni tydzień.
 REFETCH_DAYS = 7
 
-# miasto: (szerokość, długość, ludność w tys.). Ludność (przybliżona) służy jako waga.
+# --- Geografia: 16 stolic województw i ich wagi ------------------------------------------------
+# Każde województwo reprezentuje jego stolica (pogoda w jednym punkcie). Gdy stolice są dwie,
+# bierzemy większe miasto: Bydgoszcz (nie Toruń) i Zielona Góra (nie Gorzów Wielkopolski).
+#
+# Waga = zużycie energii elektrycznej w województwie BEZ sektora energetycznego. Waga ma mówić,
+# jak bardzo pogoda w danym regionie zmienia zapotrzebowanie kraju. Sektor energetyczny według GUS
+# to dział 35 PKD (elektrownie, elektrociepłownie: głównie ich potrzeby własne) i górnictwo
+# (sekcja B). Pracują w trybie ciągłym, a ich zużycie zależy od zapotrzebowania całego kraju
+# (elektrownie zasilają cały KSE), a nie od pogody w regionie, w którym stoją. To zużycie jest
+# nadal w prognozowanym zapotrzebowaniu (model zna je z lagów), nie podbija tylko wagi pogody
+# np. w śląskim (kopalnie) czy łódzkim (Bełchatów).
+#
+# Źródło: GUS, Bank Danych Lokalnych (https://bdl.stat.gov.pl), temat P1675 „Zużycie energii
+# elektrycznej wg sektorów ekonomicznych”, rok 2025, GWh, według województw:
+#   ogółem:              zmienna 8863, https://bdl.stat.gov.pl/api/v1/data/by-variable/8863?unit-level=2&year=2025&format=json
+#   sektor energetyczny: zmienna 8865, https://bdl.stat.gov.pl/api/v1/data/by-variable/8865?unit-level=2&year=2025&format=json
+# Wagi zmieniają się powoli, więc wystarczy je aktualizować raz w roku, po nowej publikacji GUS.
+#
+# Eksperyment (CV, ensemble, 2026-12-02), MAE [MW]: 8 największych miast ważonych ludnością miasta
+# 442,2 (poprzednia wersja); 16 stolic ważonych: ludnością województwa (GUS, zmienna 72305) 438,8,
+# zużyciem prądu ogółem 439,0, zużyciem bez sektora energetycznego 435,7. Sprawdzenie wybranego
+# wariantu na tych samych danych i 3 ziarnach losowości: 439,4 wobec 444,6 MW (8 miast), lepszy przy
+# każdym ziarnie. Zysk jest poza zimą (ok. -9 MW); zimą różnica mieści się w szumie (+-10-20 MW).
+#
+# miasto: (szerokość, długość, zużycie ogółem [GWh], w tym sektor energetyczny [GWh])
+VOIVODESHIP_CAPITALS = {
+    "Wroclaw": (51.11, 17.03, 16015, 3880),  # dolnośląskie
+    "Bydgoszcz": (53.12, 18.01, 8487, 177),  # kujawsko-pomorskie
+    "Lublin": (51.25, 22.57, 5912, 590),  # lubelskie
+    "Zielona Gora": (51.94, 15.51, 3957, 201),  # lubuskie
+    "Lodz": (51.76, 19.46, 12102, 3919),  # łódzkie
+    "Krakow": (50.06, 19.94, 13008, 514),  # małopolskie
+    "Warszawa": (52.23, 21.01, 29038, 3770),  # mazowieckie
+    "Opole": (50.67, 17.93, 5623, 1009),  # opolskie
+    "Rzeszow": (50.04, 22.00, 5706, 223),  # podkarpackie
+    "Bialystok": (53.13, 23.16, 3425, 199),  # podlaskie
+    "Gdansk": (54.35, 18.65, 9362, 1315),  # pomorskie
+    "Katowice": (50.26, 19.02, 26192, 6057),  # śląskie
+    "Kielce": (50.87, 20.63, 4996, 799),  # świętokrzyskie
+    "Olsztyn": (53.78, 20.49, 3821, 78),  # warmińsko-mazurskie
+    "Poznan": (52.41, 16.93, 12903, 648),  # wielkopolskie
+    "Szczecin": (53.43, 14.55, 6486, 484),  # zachodniopomorskie
+}
+
+# miasto: (szerokość, długość, waga = zużycie prądu bez sektora energetycznego [GWh])
 CITIES = {
-    "Warszawa": (52.23, 21.01, 1860),
-    "Krakow": (50.06, 19.94, 800),
-    "Wroclaw": (51.11, 17.03, 670),
-    "Lodz": (51.76, 19.46, 650),
-    "Poznan": (52.41, 16.93, 540),
-    "Gdansk": (54.35, 18.65, 490),
-    "Szczecin": (53.43, 14.55, 390),
-    "Katowice": (50.26, 19.02, 280),
+    name: (lat, lon, total - energy_sector)
+    for name, (lat, lon, total, energy_sector) in VOIVODESHIP_CAPITALS.items()
 }
 
 VARIABLES = [
@@ -131,7 +169,7 @@ def fetch_weather(
 
 
 def weighted_average(df: pd.DataFrame) -> pd.DataFrame:
-    """Jedna „pogoda dla Polski”: średnia z miast ważona liczbą ludności.
+    """Jedna „pogoda dla Polski”: średnia z miast ważona wagami z CITIES (zużycie prądu, GUS).
 
     Bierzemy tylko godziny, w których są dane ze WSZYSTKICH miast. Gdyby brakowało np. Warszawy,
     średnia z pozostałych miast po cichu zmieniłaby znaczenie (inne wagi), więc lepiej taką

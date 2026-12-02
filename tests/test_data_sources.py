@@ -9,6 +9,7 @@ from kse_forecast.weather import (
     FORECAST_MODEL,
     PREVIOUS_RUNS_URL,
     VARIABLES,
+    VOIVODESHIP_CAPITALS,
     fetch_city,
     weighted_average,
 )
@@ -122,11 +123,19 @@ def weather_rows(time: str, cities: dict[str, float]) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
-def test_weighted_average_uses_population_weights():
+def test_weighted_average_uses_city_weights():
     values = {city: 0.0 for city in CITIES} | {"Warszawa": 10.0}
     result = weighted_average(weather_rows("2025-01-01 00:00", values))
-    total = sum(pop for _, _, pop in CITIES.values())
+    total = sum(weight for _, _, weight in CITIES.values())
     assert result["temperature_2m"].iloc[0] == pytest.approx(10.0 * CITIES["Warszawa"][2] / total)
+
+
+def test_city_weights_exclude_energy_sector():
+    """16 stolic województw; waga = zużycie prądu ogółem minus sektor energetyczny (GUS)."""
+    assert len(CITIES) == len(VOIVODESHIP_CAPITALS) == 16
+    lat, lon, total, energy_sector = VOIVODESHIP_CAPITALS["Katowice"]
+    assert CITIES["Katowice"] == (lat, lon, total - energy_sector)
+    assert all(weight > 0 for _, _, weight in CITIES.values())
 
 
 def test_weighted_average_skips_hours_with_missing_city():
