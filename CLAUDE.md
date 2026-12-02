@@ -73,7 +73,7 @@ Docelowo projekt end-to-end uruchamiany przez `docker compose up`: GCP (GCS + Bi
 | random_forest_ratio | 572 | +23 | 3/14 |
 | naive_week | 990 | +5 | 0/14 |
 
-Historia zmian wyniku ensemble (szczegóły w historii gita): 458 MW (2026-11-30) → bezwładność cieplna `heating_degrees_mean_72h` (eksperyment 2026-12-01 na danych z kwietniową luką: 455 → 444; mróz < −5 °C 888 → 674; odrzucone średnie temperatury 24 h i 72 h: 459, bo szkodziły poza zimą) → progi Eurostatu (remis z 19 °C) → uzupełnienie luki w prognozie zachmurzenia (wróciło 164 h z kwietnia 2026, także PSE 429 → 433) → 442 MW → geografia: 16 stolic województw z wagami z GUS (2026-12-02) → **438 MW**.
+Historia zmian wyniku ensemble (szczegóły w historii gita): 458 MW (2026-11-30) → bezwładność cieplna `heating_degrees_mean_72h` (eksperyment 2026-12-01 na danych z kwietniową luką: 455 → 444; mróz < −5 °C 888 → 674; odrzucone średnie temperatury 24 h i 72 h: 459, bo szkodziły poza zimą) → progi Eurostatu → uzupełnienie luki w prognozie zachmurzenia (wróciło 164 h z kwietnia 2026, także PSE 429 → 433) → 442 MW → geografia: 16 stolic województw z wagami z GUS (2026-12-02) → **438 MW**.
 Rozbicie 458 → 442: realna poprawa modelu to tylko bezwładność cieplna (ok. −11 MW). Reszta to zmiana zbioru oceny: przywrócone godziny po Wielkanocy były łatwe dla nas (ok. 375 MW) i trudne dla PSE (ok. 650 MW); ok. 3 MW różnicy wyszło też przy liczeniu tej samej wersji na innym komputerze (Python 3.14 na PC). Geografia: średnio −5 MW na 3 ziarnach (444,6 → 439,4), wyłącznie poza zimą.
 
 **Szum wyniku (ważne przy porównywaniu wariantów):** ten sam model z innym ziarnem losowości daje MAE różniące się o kilka MW (odchylenie standardowe 1–3 MW; zima 6–11 MW, czyli zimowe liczby skaczą o 10–20 MW). Także drobna zmiana danych (opad różny o ≤ 0,03 mm po ponownym pobraniu z Open-Meteo) zmieniła MAE o 2,4 MW. Różnice rzędu 2–3 MW to remis; warianty porównywać na kilku ziarnach (w skrypcie eksperymentu: nadpisać `models.RANDOM_STATE` i `models.XGB_PARAMS["random_state"]`). Przy tych samych danych i ziarnie wyniki są w pełni powtarzalne.
@@ -90,7 +90,7 @@ Wnioski:
 ## Kluczowe wnioski z EDA (notebook 01, dane deweloperskie, prognoza pogody)
 
 - Dane kompletne: brak braków i duplikatów, doby 92/100 kwadransów to dni zmiany czasu.
-- Zależność od temperatury jest liniowa przy zimnie: ok. +237 MW/°C poniżej ok. 15 °C, aż do −10 °C (na pogodzie faktycznej 239). Próg chłodzenia dane wskazują ok. 19 °C. W kodzie są **progi z Eurostatu** (link w `features.py`): grzanie 15 °C (zgodne z EDA), chłodzenie 21 °C (baza Eurostatu), ciągła formuła max(0, …). W CV 21 °C wobec 19 °C to remis.
+- Zależność od temperatury jest liniowa przy zimnie: ok. +230 MW/°C poniżej 15 °C, aż do −10 °C (na pogodzie faktycznej 233); powyżej 21 °C ok. +290 MW/°C (tylko 57 dni roboczych). Progi to **standard Eurostatu** (link w `features.py`): grzanie 15 °C, chłodzenie 21 °C (baza Eurostatu), ciągła formuła max(0, …). **Decyzja użytkownika (2026-12-02): progów nie dopasowujemy do danych** (wyszukiwanie progów usunięte z EDA jako zbędne); EDA tylko mierzy MW/°C przy progach Eurostatu.
 - Zima 2025/26 dużo mroźniejsza od 2024/25 (wg prognozy min. −17,5 °C wobec −10,9 °C; 551 wobec 79 godzin poniżej −5 °C; pogoda faktyczna: −15,0 wobec −10,3 °C, 499 wobec 94 h).
 - Brak wyraźnego trendu po usunięciu wpływu temperatury.
 - Dni mostowe i okres 24.12–2.01: od −9 do −22% (święto w dzień roboczy średnio −23%).

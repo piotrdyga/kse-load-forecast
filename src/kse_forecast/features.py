@@ -40,9 +40,8 @@ ALL_FEATURES = BASE_FEATURES + SPECIAL_DAY_FEATURES + THERMAL_FEATURES
 # Eurostat ma osobny próg (od kiedy liczymy) i bazę (od czego mierzymy różnicę): grzanie próg 15 °C,
 # baza 18 °C; chłodzenie próg 24 °C, baza 21 °C. Ta wersja ma skok przy progu, więc w ML używamy
 # ciągłej formuły max(0, ...) z jedną wartością: 15 °C dla grzania, 21 °C (baza) dla chłodzenia.
-# Zgodność z danymi (EDA, notebook 01, sekcja 4): poniżej ok. 15 °C zapotrzebowanie rośnie liniowo,
-# ok. +235 MW/°C. Dane wskazują próg chłodzenia ok. 19 °C, ale w CV 21 °C i 19 °C dają ten sam wynik
-# (445 wobec 444 MW), więc zostaje standard Eurostatu.
+# Progów nie dopasowujemy do naszych danych: standard ma uznane źródło, a dane są krótkie.
+# EDA (notebook 01, sekcja 4) mierzy z tymi progami ok. +230 MW na stopień zimna poniżej 15 °C.
 HEATING_THRESHOLD_C = 15.0
 COOLING_THRESHOLD_C = 21.0
 
