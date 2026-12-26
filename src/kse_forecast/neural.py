@@ -9,6 +9,15 @@ Dlaczego taka architektura:
 - funkcja straty L1, czyli dokładnie nasza metryka (MAE),
 - early stopping na ostatnich dniach danych TRENINGOWYCH (chronologicznie), więc wybór liczby
   epok nie korzysta z foldu testowego.
+
+Oparcie w literaturze (szczegóły i ograniczenia w README, sekcja „Why a simple neural network”):
+- Pelekis i in. (2023), Sustainable Energy, Grids and Networks, arXiv:2302.12168: przy prognozie
+  zapotrzebowania Portugalii na następny dzień prosta sieć MLP z dwiema warstwami ukrytymi zajęła
+  2. miejsce na 5 sieci (MAPE 2,02%), przed LSTM, TCN i transformerem TFT (lepsza tylko N-BEATS),
+- Guo, Berkhahn (2016), arXiv:1604.06737: embeddingi zmiennych kategorycznych,
+- Lago i in. (2021), Applied Energy 293, 116983: dwie warstwy ukryte, Adam, early stopping,
+  strojenie TPE (praca dotyczy cen energii, nie zapotrzebowania).
+Liczba neuronów (128 i 64) została ustalona ręcznie i przy strojeniu wypadła najlepiej (tuning.py).
 """
 
 import numpy as np

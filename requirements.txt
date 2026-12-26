@@ -9,6 +9,9 @@ xgboost==3.4.1
 # pip install torch==2.15.0 --index-url https://download.pytorch.org/whl/cpu
 torch==2.15.0
 
+# Hyperparameter tuning (python -m kse_forecast tune)
+optuna==5.1.0
+
 # Notebooks
 matplotlib==3.11.2
 notebook==7.6.3

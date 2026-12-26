@@ -7,8 +7,10 @@ Trzy różne rodziny modeli:
 Punktem odniesienia jest model naiwny („tyle, co tydzień temu”) i prognoza PSE (evaluation.py).
 """
 
+import json
 from collections.abc import Callable
 from dataclasses import dataclass
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -21,12 +23,26 @@ from kse_forecast.neural import EmbeddingMLPRegressor
 
 RANDOM_STATE = 42
 
+# Hiperparametry dobrane strojeniem w CV (tuning.py, polecenie `python -m kse_forecast tune`).
+# Zapisane w repo, żeby nie liczyć strojenia drugi raz (i żeby oba komputery miały te same).
+# Wartości wpisane niżej to ręczne ustawienia startowe; strojenie nadpisuje część z nich.
+TUNED_PARAMS_PATH = Path(__file__).with_name("hyperparams.json")
+
+
+def tuned_params(model: str) -> dict:
+    """Najlepsze parametry ze strojenia dla jednego modelu (pusty słownik, jeśli nie strojono)."""
+    if not TUNED_PARAMS_PATH.exists():
+        return {}
+    return json.loads(TUNED_PARAMS_PATH.read_text(encoding="utf-8")).get(model, {}).get("params", {})
+
+
 RF_PARAMS = {
     "n_estimators": 300,  # liczba drzew; więcej prawie nie zmienia wyniku, a wydłuża trening
     "min_samples_leaf": 3,  # min. obserwacji w liściu: chroni przed uczeniem się pojedynczych godzin
     "max_features": 0.5,  # każde drzewo przy podziale widzi losową połowę cech, więc drzewa się różnią
     "n_jobs": -1,  # wszystkie rdzenie procesora
     "random_state": RANDOM_STATE,
+    **tuned_params("random_forest"),
 }
 
 XGB_PARAMS = {
@@ -39,6 +55,13 @@ XGB_PARAMS = {
     "tree_method": "hist",  # szybki algorytm budowy drzew
     "n_jobs": -1,
     "random_state": RANDOM_STATE,
+    **tuned_params("xgboost"),
+}
+
+# Sieć: ręczne ustawienia startowe są domyślnymi wartościami w neural.py.
+# JSON nie zna krotek, więc listę rozmiarów warstw zamieniamy z powrotem na krotkę.
+MLP_PARAMS = {
+    key: tuple(value) if key == "hidden" else value for key, value in tuned_params("mlp").items()
 }
 
 
@@ -107,7 +130,7 @@ def make_xgboost() -> XGBRegressor:
 
 
 def make_mlp() -> EmbeddingMLPRegressor:
-    return EmbeddingMLPRegressor(random_state=RANDOM_STATE)
+    return EmbeddingMLPRegressor(**MLP_PARAMS, random_state=RANDOM_STATE)
 
 
 def ratio(make: Callable[[], BaseEstimator]) -> Callable[[], RatioTargetRegressor]:

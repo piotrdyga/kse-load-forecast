@@ -3,6 +3,7 @@
 python -m kse_forecast update-data     # dociąga nowe dane z PSE i Open-Meteo
 python -m kse_forecast build-features  # buduje tabelę cech
 python -m kse_forecast cv              # walidacja krzyżowa wszystkich kandydatów
+python -m kse_forecast tune            # strojenie hiperparametrów w CV (Optuna), ok. 1 h
 """
 
 import argparse
@@ -52,6 +53,19 @@ def cmd_cv(args: argparse.Namespace) -> None:
     print(summarize(predictions).to_string())
 
 
+def cmd_tune(args: argparse.Namespace) -> None:
+    from kse_forecast import tuning  # import tutaj: optuna potrzebna tylko do strojenia
+
+    # Liczba prób na model dobrana tak, żeby całość trwała ok. godziny (sieć jest najwolniejsza).
+    default_trials = {"random_forest": 30, "xgboost": 40, "mlp": 25}
+    for model in tuning.MODELS if args.model == "all" else [args.model]:
+        study = tuning.tune(model, args.trials or default_trials[model], study_name=args.study)
+        print(study.trials_dataframe().sort_values("value").head(5).to_string())
+        print(f"{model}: najlepsze parametry {study.best_params}, MAE {study.best_value:.1f} MW")
+        if not args.study:  # badania testowe (z własną nazwą) nie nadpisują hyperparams.json
+            tuning.save_best(study, model)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(
         prog="kse_forecast", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
@@ -64,6 +78,12 @@ def main() -> None:
 
     sub.add_parser("build-features", help="buduje tabelę cech").set_defaults(func=cmd_build_features)
     sub.add_parser("cv", help="walidacja krzyżowa kandydatów").set_defaults(func=cmd_cv)
+
+    tune_parser = sub.add_parser("tune", help="strojenie hiperparametrów w CV (Optuna)")
+    tune_parser.add_argument("--model", choices=["all", "random_forest", "xgboost", "mlp"], default="all")
+    tune_parser.add_argument("--trials", type=int, help="liczba prób na model (domyślnie 25–40)")
+    tune_parser.add_argument("--study", help="nazwa badania testowego (nie zapisuje parametrów)")
+    tune_parser.set_defaults(func=cmd_tune)
 
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")

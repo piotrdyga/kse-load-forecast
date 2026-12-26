@@ -58,6 +58,59 @@ Three model families, all on the same 19 features, each with a target in MW and 
 
 The selected model is an **ensemble**: the average of the neural network (both targets) and XGBoost (relative target).
 
+**Hyperparameters** are tuned with [Optuna](https://optuna.org/) (TPE sampler, median pruning) inside the
+same cross-validation, on every second fold (7 of 14 months), with the original hand-set values as the first
+trial. The best values are stored in `src/kse_forecast/hyperparams.json`, so tuning runs once
+(`python -m kse_forecast tune`, about 50 minutes on a desktop CPU). The holdout is not used.
+
+### Why a simple neural network (literature)
+
+Reasons specific to this project:
+
+- About 2.5 years of hourly data (~20,000 rows) is little for a large network, so a small MLP is less likely
+  to overfit.
+- History already enters as lag features (48 h, 168 h, 7-day mean), so a recurrent network (LSTM) is less
+  needed to "remember" the past.
+- Hour, weekday and month are categories, not quantities, so they get embeddings.
+- The network and XGBoost make errors in different places (the network extrapolates better in frost), so
+  averaging them helps: the ensemble is about 30 MW better than its best component.
+- It trains in seconds per fold on a desktop CPU, which makes 14-fold cross-validation on several seeds
+  practical.
+
+The network is not a copy of a model from a single paper, but its main choices follow published work:
+
+- **A plain MLP is a strong baseline for day-ahead national load.** Pelekis et al. (2023) compared five deep
+  learning models on hourly day-ahead forecasts of Portugal's national load (test year 2021). The ensemble of
+  MLPs (2 hidden layers of 256 units) had a MAPE of 2.02%, second only to N-BEATS (1.90%) and ahead of TFT
+  (2.17%), TCN (2.22%) and LSTM (2.23%). Tuning and training it took 262 minutes, compared with 2,300–6,700
+  minutes for the other networks.
+- **Calendar variables as embeddings.** Guo & Berkhahn (2016) showed that learned entity embeddings of
+  categorical variables let a network place similar categories close to each other. Here hour, weekday and
+  month are embedded instead of one-hot encoded.
+- **Two hidden layers, automatic tuning with TPE, averaging several networks.** Lago et al. (2021) used the
+  same recipe in their open benchmark DNN: a feed-forward network with two hidden layers, Adam and early
+  stopping, with hyperparameters tuned by the tree-structured Parzen estimator, and a final forecast averaged
+  over four networks. That paper forecasts electricity **prices**, not load, and its network predicts all 24
+  hours at once.
+
+Differences and limits: the Portuguese MLP mainly used past load (192 hourly lags), while this one also gets
+weather and calendar features. It has layers of 128 and 64 units, chosen before tuning and kept by it. MAPE
+figures from those papers cannot be compared directly with MAE in MW. This project did not test LSTM,
+transformer or N-BEATS models itself. Pelekis et al. trained each network 30 times with different random
+initialisations and took the median, and the combined forecast was always more accurate than the individual
+runs. This is a candidate fix for this project's seed-to-seed spread.
+
+References:
+- S. Pelekis et al. (2023), *A comparative assessment of deep learning models for day-ahead load forecasting:
+  Investigating key accuracy drivers*, Sustainable Energy, Grids and Networks,
+  doi:[10.1016/j.segan.2023.101171](https://doi.org/10.1016/j.segan.2023.101171),
+  [arXiv:2302.12168](https://arxiv.org/abs/2302.12168).
+- C. Guo, F. Berkhahn (2016), *Entity Embeddings of Categorical Variables*,
+  [arXiv:1604.06737](https://arxiv.org/abs/1604.06737).
+- J. Lago, G. Marcjasz, B. De Schutter, R. Weron (2021), *Forecasting day-ahead electricity prices: A review of
+  state-of-the-art algorithms, best practices and an open-access benchmark*, Applied Energy 293, 116983,
+  [arXiv:2008.08004](https://arxiv.org/abs/2008.08004).
+
 ## Results (cross-validation, 14 folds, forecast weather)
 
 | Model | MAE [MW] | Bias [MW] | Months better than PSE |
@@ -82,6 +135,10 @@ Key findings:
 - Bridge days, holidays and the Christmas period remain 1.4–2.1× harder for the model than for PSE.
 - Weather-forecast uncertainty costs the ensemble only ~5 MW (434 MW with observed weather vs 438 MW with
   forecasts), so the comparison with PSE is fair.
+- **Hyperparameter tuning** (Optuna, December 2026) lowered the ensemble's MAE from 439.4 ± 1.1 to
+  431.6 ± 9.3 MW (mean ± SD over random seeds 42, 1 and 2; per seed 427.2 / 425.2 / 442.3). That is on par
+  with PSE (433 MW) on average, but seed 2 got worse and the spread between seeds grew. The table above is
+  still from before tuning (seed 42).
 - Results carry a few MW of noise (random seed, tiny data revisions; winter figures move by 10–20 MW), so
   variants differing by 2–3 MW are treated as a tie and compared over several seeds.
 
