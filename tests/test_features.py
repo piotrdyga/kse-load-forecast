@@ -3,13 +3,17 @@ import pandas as pd
 import pytest
 
 from kse_forecast.features import (
+    ALL_FEATURES,
     THERMAL_FEATURES,
     add_calendar,
     add_lags,
     add_weather_features,
     build_features,
+    build_forecast_features,
+    day_hours_utc,
     hourly_load,
 )
+from kse_forecast.weather import VARIABLES
 
 
 def quarters(start_utc: str, periods: int) -> pd.DataFrame:
@@ -126,3 +130,38 @@ def test_build_features_rejects_gaps_in_load():
     )
     with pytest.raises(ValueError, match="dziury"):
         build_features(load, weather)
+
+
+def random_weather(start_utc: str, periods: int) -> pd.DataFrame:
+    idx = pd.date_range(start_utc, periods=periods, freq="h", tz="UTC")
+    rng = np.random.default_rng(2)
+    return pd.DataFrame({v: rng.normal(5, 5, periods) for v in VARIABLES}, index=idx)
+
+
+@pytest.mark.parametrize(
+    ("day", "expected_hours"), [("2025-01-20", 24), ("2025-10-26", 25), ("2025-03-30", 23)]
+)
+def test_day_hours_utc_follows_polish_clock(day, expected_hours):
+    hours = day_hours_utc(day)
+    assert len(hours) == expected_hours
+    assert all(d.isoformat() == day for d in hours.tz_convert("Europe/Warsaw").date)
+
+
+def test_forecast_features_match_training_features():
+    """Produkcja liczy cechy tak samo jak trening: cechy dla doby D z danych PSE do D-1
+    są identyczne z wierszami tej doby w zwykłej tabeli cech."""
+    load = quarters("2024-12-31 23:00", 96 * 25)  # 1.01-25.01.2025 w czasie polskim
+    weather = random_weather("2024-12-31 23:00", 24 * 25)
+    expected = build_features(load, weather).loc[day_hours_utc("2025-01-20"), ALL_FEATURES]
+
+    history = load[load["dtime_utc"] <= pd.Timestamp("2025-01-19 23:00", tz="UTC")]  # do 19.01 włącznie
+    features = build_forecast_features(history, weather, "2025-01-20")
+    pd.testing.assert_frame_equal(features, expected, check_dtype=False, check_freq=False)
+
+
+def test_forecast_features_need_load_until_yesterday():
+    # do 17.01: brak 18.01, a lag 48 h dla 20.01 sięga właśnie do 18.01
+    load = quarters("2024-12-31 23:00", 96 * 17)
+    weather = random_weather("2024-12-31 23:00", 24 * 25)
+    with pytest.raises(ValueError, match="load_lag_48h"):
+        build_forecast_features(load, weather, "2025-01-20")

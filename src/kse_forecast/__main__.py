@@ -5,6 +5,7 @@ python -m kse_forecast build-features  # buduje tabelę cech
 python -m kse_forecast cv              # walidacja krzyżowa wszystkich kandydatów
 python -m kse_forecast tune            # strojenie hiperparametrów w CV (Optuna), ok. 1 h
 python -m kse_forecast holdout         # JEDNA końcowa ocena wybranego modelu na holdoucie
+python -m kse_forecast forecast        # świeże dane, trening i prognoza na jutro (24 h)
 """
 
 import argparse
@@ -108,6 +109,14 @@ def cmd_holdout(args: argparse.Namespace) -> None:
     print(pd.DataFrame(rows).T.round(1).to_string())
 
 
+def cmd_forecast(args: argparse.Namespace) -> None:
+    from kse_forecast.forecast import run_forecast
+
+    result = run_forecast(day=args.day, update=not args.no_update)
+    table = result[["time_local", "forecast_mw", "pse_forecast_mw", "temperature_c"]]
+    print(table.assign(time_local=table["time_local"].dt.strftime("%Y-%m-%d %H:%M")).to_string(index=False))
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(
         prog="kse_forecast", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
@@ -130,6 +139,11 @@ def main() -> None:
     holdout_parser = sub.add_parser("holdout", help="jedna końcowa ocena na holdoucie")
     holdout_parser.add_argument("--model", default="ensemble", help="nazwa kandydata (domyślnie ensemble)")
     holdout_parser.set_defaults(func=cmd_holdout)
+
+    forecast_parser = sub.add_parser("forecast", help="świeże dane, trening i prognoza na jutro")
+    forecast_parser.add_argument("--day", help="doba do prognozy (YYYY-MM-DD), domyślnie jutro")
+    forecast_parser.add_argument("--no-update", action="store_true", help="bez pobierania nowych danych")
+    forecast_parser.set_defaults(func=cmd_forecast)
 
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")

@@ -7,6 +7,7 @@ from kse_forecast.weather import (
     FALLBACK_MODEL,
     FORECAST_LEAD_DAYS,
     FORECAST_MODEL,
+    FORECAST_URL,
     PREVIOUS_RUNS_URL,
     VARIABLES,
     VOIVODESHIP_CAPITALS,
@@ -81,6 +82,17 @@ def test_forecast_weather_has_same_columns_as_actual():
     assert all(n.endswith(f"_previous_day{FORECAST_LEAD_DAYS}") for n in session.params["hourly"].split(","))
     assert set(VARIABLES) <= set(df.columns)  # dalszy pipeline widzi zwykłe nazwy zmiennych
 
+
+
+def test_latest_forecast_uses_forecast_api_with_plain_variable_names():
+    """Produkcja (dziś i jutro): zwykłe Forecast API, ten sam przypięty model pogodowy."""
+    session = RecordingSession()
+    df = fetch_city("Warszawa", 52.23, 21.01, "2025-01-01", "2025-01-01", session, source="latest")
+
+    assert session.url == FORECAST_URL
+    assert session.params["models"] == FORECAST_MODEL
+    assert session.params["hourly"].split(",") == VARIABLES
+    assert set(VARIABLES) <= set(df.columns)
 
 class GapSession:
     """Udaje Previous Runs API: model główny nie ma zachmurzenia w drugiej godzinie, zapasowy ma."""

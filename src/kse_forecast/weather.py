@@ -4,7 +4,9 @@ Dwa źródła:
 - "actual": pogoda faktyczna (archiwum Open-Meteo), tylko do porównania,
 - "forecast": archiwalne PROGNOZY pogody (Previous Runs API), czyli to, co model pogodowy
   przewidywał z wyprzedzeniem FORECAST_LEAD_DAYS dób. Na nich trenujemy i oceniamy model,
-  bo tylko prognozę pogody znamy w chwili robienia prognozy zapotrzebowania na jutro.
+  bo tylko prognozę pogody znamy w chwili robienia prognozy zapotrzebowania na jutro,
+- "latest": najnowsza prognoza (zwykłe Forecast API), ten sam model pogodowy. Tylko w produkcji,
+  dla dni, których jeszcze nie było (dziś i jutro).
 """
 
 import logging
@@ -19,10 +21,11 @@ from kse_forecast.pse import make_session
 
 logger = logging.getLogger(__name__)
 
-WeatherSource = Literal["actual", "forecast"]
+WeatherSource = Literal["actual", "forecast", "latest"]
 
 ARCHIVE_URL = "https://archive-api.open-meteo.com/v1/archive"
 PREVIOUS_RUNS_URL = "https://previous-runs-api.open-meteo.com/v1/forecast"
+FORECAST_URL = "https://api.open-meteo.com/v1/forecast"
 TIMEOUT = 120
 
 # Przypięty model pogodowy: domyślny "best_match" sam wybiera i miesza modele, a jego wynik
@@ -130,11 +133,14 @@ def fetch_city(
     if source == "actual":
         df = _request(ARCHIVE_URL, {**params, "hourly": ",".join(VARIABLES)}, session)
     else:
-        params["hourly"] = ",".join(_forecast_name(v) for v in VARIABLES)
-        df = _request(PREVIOUS_RUNS_URL, {**params, "models": FORECAST_MODEL}, session)
+        if source == "forecast":
+            url, params["hourly"] = PREVIOUS_RUNS_URL, ",".join(_forecast_name(v) for v in VARIABLES)
+        else:
+            url, params["hourly"] = FORECAST_URL, ",".join(VARIABLES)
+        df = _request(url, {**params, "models": FORECAST_MODEL}, session)
         missing = int(df[VARIABLES].isna().sum().sum())
         if missing:
-            fallback = _request(PREVIOUS_RUNS_URL, {**params, "models": FALLBACK_MODEL}, session)
+            fallback = _request(url, {**params, "models": FALLBACK_MODEL}, session)
             df[VARIABLES] = df[VARIABLES].fillna(fallback[VARIABLES])
             filled = missing - int(df[VARIABLES].isna().sum().sum())
             logger.info("%s: %d wartości z %s uzupełniono z %s", name, filled, FORECAST_MODEL, FALLBACK_MODEL)

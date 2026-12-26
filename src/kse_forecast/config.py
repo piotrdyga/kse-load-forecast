@@ -21,6 +21,8 @@ WEATHER_FORECAST_RAW_PATH = RAW_DIR / "weather_forecast_cities.parquet"  # archi
 FEATURES_PATH = PROCESSED_DIR / "features.parquet"
 # Ta sama tabela z pogodą FAKTYCZNĄ: tylko do pokazania, ile kosztuje niepewność prognozy pogody.
 FEATURES_ACTUAL_WEATHER_PATH = PROCESSED_DIR / "features_actual_weather.parquet"
+# Prognozy na kolejne doby (python -m kse_forecast forecast), jeden plik CSV na dobę.
+FORECASTS_DIR = DATA_DIR / "forecasts"
 
 LOCAL_TZ = "Europe/Warsaw"
 DATA_START = "2024-06-14"  # od tego dnia API PSE udostępnia dane kse-load

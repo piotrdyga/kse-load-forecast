@@ -129,15 +129,56 @@ def add_lags(df: pd.DataFrame) -> pd.DataFrame:
     return df
 
 
-def build_features(load: pd.DataFrame, weather: pd.DataFrame) -> pd.DataFrame:
-    """Surowe dane PSE + pogoda dla Polski -> tabela cech gotowa dla modelu."""
+def _continuous_hourly_load(load: pd.DataFrame) -> pd.DataFrame:
     hourly = hourly_load(load)
     full_range = pd.date_range(hourly.index.min(), hourly.index.max(), freq="h")
     if len(hourly) != len(full_range) or hourly[TARGET].isna().any():
         raise ValueError("Godzinowe dane PSE mają dziury, a lagi przesuwane o N wierszy byłyby błędne")
+    return hourly
 
+
+def _add_features(hourly: pd.DataFrame, weather: pd.DataFrame) -> pd.DataFrame:
     df = add_lags(hourly)  # lagi liczymy PRZED złączeniem z pogodą, póki indeks jest ciągły
     df = df.join(weather, how="inner")
     df = add_calendar(df)
-    df = add_weather_features(df)
+    return add_weather_features(df)
+
+
+def build_features(load: pd.DataFrame, weather: pd.DataFrame) -> pd.DataFrame:
+    """Surowe dane PSE + pogoda dla Polski -> tabela cech gotowa dla modelu."""
+    df = _add_features(_continuous_hourly_load(load), weather)
     return df.dropna()  # pierwsze ~9 dni nie ma pełnych lagów, więc je odcinamy
+
+
+def day_hours_utc(day: str) -> pd.DatetimeIndex:
+    """Godziny UTC jednej doby w czasie polskim (23, 24 albo 25 godzin)."""
+    start = pd.Timestamp(day, tz=LOCAL_TZ)
+    end = start + pd.DateOffset(days=1)  # DateOffset liczy kalendarzowo, więc zna zmianę czasu
+    hours = pd.date_range(start, end, freq="h", inclusive="left").tz_convert("UTC")
+    return hours.rename("time")  # ta sama nazwa indeksu co w tabeli cech z treningu
+
+
+def build_forecast_features(load: pd.DataFrame, weather: pd.DataFrame, day: str) -> pd.DataFrame:
+    """Cechy dla doby, której jeszcze nie było (np. jutra): 1 wiersz = 1 godzina, kolumny ALL_FEATURES.
+
+    Te same funkcje co w build_features, więc cechy w produkcji liczą się dokładnie tak jak
+    w treningu. Różnica: zapotrzebowania tej doby jeszcze nie znamy, więc dokładamy puste wiersze
+    aż do jej końca. Najkrótszy lag to 48 h, więc potrzebne są dane PSE do końca doby sprzed dwóch
+    dni (dla jutra: do końca wczoraj). Pogoda musi obejmować tę dobę i 72 h przed nią (bezwładność
+    cieplna).
+    """
+    hours = day_hours_utc(day)
+    hourly = _continuous_hourly_load(load)
+    if hourly.index.max() >= hours[0]:
+        raise ValueError(f"Dane PSE sięgają już doby {day}: to nie jest prognoza na przyszłość")
+    hourly = hourly.reindex(pd.date_range(hourly.index.min(), hours[-1], freq="h"))
+
+    df = _add_features(hourly, weather).reindex(hours)[ALL_FEATURES]
+    missing = df.columns[df.isna().any()].tolist()
+    if missing:
+        raise ValueError(
+            f"Brak danych do cech dla {day}: {missing}. Sprawdź, czy dane PSE sięgają "
+            "końca doby sprzed 2 dni, "
+            "a pogoda obejmuje tę dobę i 3 dni przed nią."
+        )
+    return df
