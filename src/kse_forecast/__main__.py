@@ -4,6 +4,7 @@ python -m kse_forecast update-data     # dociąga nowe dane z PSE i Open-Meteo
 python -m kse_forecast build-features  # buduje tabelę cech
 python -m kse_forecast cv              # walidacja krzyżowa wszystkich kandydatów
 python -m kse_forecast tune            # strojenie hiperparametrów w CV (Optuna), ok. 1 h
+python -m kse_forecast holdout         # JEDNA końcowa ocena wybranego modelu na holdoucie
 """
 
 import argparse
@@ -66,6 +67,47 @@ def cmd_tune(args: argparse.Namespace) -> None:
             tuning.save_best(study, model)
 
 
+def cmd_holdout(args: argparse.Namespace) -> None:
+    """Końcowa ocena: model uczy się raz na całym zbiorze deweloperskim (do HOLDOUT_START)
+    i prognozuje cały holdout. Robimy to raz, po zamrożeniu modelu; wyniku nie używamy
+    do żadnych dalszych zmian modelu."""
+    from kse_forecast.config import BENCHMARK, LOCAL_TZ, TARGET
+    from kse_forecast.evaluation import PSE_NAME, metrics
+
+    dev, holdout = split_holdout(pd.read_parquet(config.FEATURES_PATH))
+    candidate = next(c for c in CANDIDATES if c.name == args.model)
+    logger.info(
+        "Holdout %s: trening %s – %s, test %s – %s (%d h)",
+        candidate.name,
+        dev.index.min(),
+        dev.index.max(),
+        holdout.index.min(),
+        holdout.index.max(),
+        len(holdout),
+    )
+    model = candidate.make_model().fit(dev[candidate.features], dev[TARGET])
+    pred = pd.DataFrame(
+        {
+            "y_true": holdout[TARGET],
+            candidate.name: model.predict(holdout[candidate.features]),
+            PSE_NAME: holdout[BENCHMARK],
+        }
+    )
+    pred.to_parquet(config.PROCESSED_DIR / "holdout_predictions.parquet")
+
+    local = holdout.index.tz_convert(LOCAL_TZ)
+    special = (holdout[["is_holiday", "is_bridge_day", "is_christmas_period"]].sum(axis=1) > 0).to_numpy()
+    groups = {"all": slice(None), "atypical days": special, "ordinary days": ~special}
+    groups |= {month: (local.strftime("%Y-%m") == month) for month in sorted(set(local.strftime("%Y-%m")))}
+    rows = {}
+    for group, mask in groups.items():
+        part = pred[mask]
+        for name in [candidate.name, PSE_NAME]:
+            m = metrics(part["y_true"], part[name])
+            rows[(group, name)] = {**m.to_dict(), "hours": len(part)}
+    print(pd.DataFrame(rows).T.round(1).to_string())
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(
         prog="kse_forecast", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
@@ -84,6 +126,10 @@ def main() -> None:
     tune_parser.add_argument("--trials", type=int, help="liczba prób na model (domyślnie 25–40)")
     tune_parser.add_argument("--study", help="nazwa badania testowego (nie zapisuje parametrów)")
     tune_parser.set_defaults(func=cmd_tune)
+
+    holdout_parser = sub.add_parser("holdout", help="jedna końcowa ocena na holdoucie")
+    holdout_parser.add_argument("--model", default="ensemble", help="nazwa kandydata (domyślnie ensemble)")
+    holdout_parser.set_defaults(func=cmd_holdout)
 
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")

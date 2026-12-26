@@ -148,6 +148,25 @@ Key findings:
 - Results carry a few MW of noise (random seed, tiny data revisions; winter figures move by 10–20 MW), so
   variants differing by 2–3 MW are treated as a tie and compared over several seeds.
 
+## Final holdout test (1 Sep – 25 Dec 2026)
+
+Run once, after freezing the model: the ensemble is trained a single time on all data up to 31 August 2026
+and forecasts every hour of the holdout (2,785 hours), with no retraining in between.
+
+| Period | Ensemble MAE [MW] | PSE MAE [MW] |
+|---|---|---|
+| **Whole holdout** | **408** | **403** |
+| Ordinary days | 399 | 398 |
+| Holidays, bridge days, Christmas | 663 | 518 |
+| September | 301 | 370 |
+| October | 340 | 300 |
+| November | 593 | 398 |
+| December (to 25th) | 401 | 574 |
+
+On unseen data the model is on par with the official PSE forecast (408 vs 403 MW, a tie on ordinary days),
+better in September and December and clearly worse in November. It systematically underestimates demand
+(bias +260 MW, +484 MW in November), while PSE overestimates; special days remain its weak spot.
+
 ## Project structure
 
 ```

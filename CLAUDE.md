@@ -45,7 +45,7 @@ Docelowo projekt end-to-end uruchamiany przez `docker compose up`: GCP (GCS + Bi
   - `neural.py`: `EmbeddingMLPRegressor`, MLP w PyTorch z embeddingami `hour`/`dayofweek`/`month`, standaryzacja wejść i celu, strata L1, AdamW, early stopping na ostatnich 28 dniach treningu (chronologicznie), deterministyczny przy tym samym `random_state`,
   - `evaluation.py`: `metrics`, `cross_validate` (PSE dołączone jako model `pse`), `summarize`, `fold_mae`,
   - `tuning.py`: strojenie hiperparametrów (Optuna, TPE, MedianPruner) na co drugim foldzie CV (7 z 14), dla `random_forest` (cel w MW), `xgboost` i `mlp` (cel względny); pierwsza próba to zawsze ręczne ustawienia (`MANUAL_PARAMS`). Przebieg w `data/tuning.db` (poza gitem, można wznowić), najlepsze parametry w `src/kse_forecast/hyperparams.json` (w gicie), skąd czyta je `models.py` (`tuned_params`, `MLP_PARAMS`). Architektura sieci (128-64) była ustalona wcześniej ręcznie; przestrzeń poszukiwań jest podobna do DNN z Lago, Marcjasz, De Schutter, Weron (2021), Applied Energy 293, 116983, rozdz. 4.3 (2 warstwy ukryte, Adam, early stopping, strojenie TPE). Uwaga: to praca o prognozie cen energii, nie zapotrzebowania, a jej sieć prognozuje 24 h naraz,
-  - `__main__.py`: CLI `update-data`, `build-features`, `cv`, `tune` (wszystkie modele ok. 50 min; `--model`, `--trials`, `--study` dla badań testowych, które nie zapisują parametrów).
+  - `__main__.py`: CLI `update-data`, `build-features`, `cv`, `holdout` (jedna końcowa ocena, wykonana 2026-12-26), `tune` (wszystkie modele ok. 50 min; `--model`, `--trials`, `--study` dla badań testowych, które nie zapisują parametrów).
 - `tests/`: pytest (zmiana czasu, brak leakage w lagach i foldach, dni mostowe, kontrakty danych, średnia pogody, klient prognoz pogody, sieć neuronowa).
 - `notebooks/`:
   - `01_eda.ipynb`: EDA, **tylko dane deweloperskie** (przed holdoutem), **na prognozie pogody** (tak jak model), 12 sekcji zakończonych wnioskiem „co z tego wynika dla modelu”; sekcja 11 porównuje prognozę pogody z faktyczną. Progi stopniodni bierze z `features.py`, nie wpisuje na sztywno,
@@ -94,6 +94,22 @@ Wnioski:
 - Koszt niepewności pogody: ensemble 434 MW (pogoda faktyczna) wobec 438 MW (prognoza), czyli tylko ok. 5 MW (sieć 17, XGBoost 5). Porównanie z PSE jest uczciwe.
 - Permutation importance (ensemble, 4 foldy): kalendarz ok. 1430 MW, lag 168 h 670, lag 48 h 310, święta 255, temperatura 150, słońce/zachmurzenie 150, średnia 7 dni 90, bezwładność cieplna 23 (styczeń 65, lato i jesień ok. 0), wiatr i opad 25 MW (kandydat do usunięcia).
 - Cel względny pomaga sieci i XGBoost (9 i 12 MW) i obniża bias drzew. Ensemble jest o 30 MW lepszy od najlepszego składnika.
+
+## Końcowy test na holdoucie (2026-12-26, wykonany raz, model zamrożony w commicie 9fb4fac)
+
+Protokół ustalony przed wynikiem: `python -m kse_forecast holdout`, ensemble (15 modeli, ziarna 42–46) uczony **raz** na wszystkich danych deweloperskich (do 31.08.2026), prognoza każdej godziny 1.09–25.12.2026 (2785 h, 0 braków; dane pobrane 26.12 do 25.12, część deweloperska tabeli cech bez zmian). Bez ponownego uczenia w trakcie holdoutu (w CV model uczył się od nowa co miesiąc), więc test jest ostrożny. Prognozy w `data/processed/holdout_predictions.parquet`.
+
+| okres | ensemble MAE | PSE MAE | ensemble bias | PSE bias |
+|---|---|---|---|---|
+| **całość** | **408** | **403** | +260 | −186 |
+| zwykłe dni (2689 h) | 399 | 398 | +266 | −202 |
+| dni nietypowe (96 h) | 663 | 518 | +95 | +263 |
+| 2026-09 | 301 | 370 | +217 | −197 |
+| 2026-10 | 340 | 300 | +194 | −168 |
+| 2026-11 | 593 | 398 | +484 | +34 |
+| 2026-12 (do 25.12) | 401 | 574 | +126 | −461 |
+
+Wnioski: na nowych danych model jest **na poziomie PSE** (408 wobec 403 MW, w zwykłe dni remis 399 wobec 398), lepszy we wrześniu i grudniu, wyraźnie gorszy w listopadzie. Wynik CV (419) się potwierdził (holdout ma inne miesiące, więc liczby nie są wprost porównywalne). Główny problem: model **systematycznie zaniża** (bias +260 MW, w listopadzie +484), a PSE zawyża. Możliwe przyczyny do sprawdzenia w wersji 2 (nie na tym holdoucie): brak ponownego uczenia przez prawie 4 miesiące, początek sezonu grzewczego. Dni nietypowe dalej słabsze niż u PSE. Do pobrania danych na PC użyto jednorazowo `truststore` (Avast; zgoda użytkownika 2026-12-26), pakiet zainstalowany w `.venv`, nie w requirements.
 
 ## Kluczowe wnioski z EDA (notebook 01, dane deweloperskie, prognoza pogody)
 
