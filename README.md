@@ -57,6 +57,8 @@ Three model families, all on the same 19 features, each with a target in MW and 
   inputs, L1 loss, early stopping on the last 28 days of the training window.
 
 The selected model is an **ensemble**: the average of the neural network (both targets) and XGBoost (relative target).
+Each component is trained with 5 random seeds and averaged (15 models in total), which removes most of the
+seed-to-seed variation of a single network.
 
 **Hyperparameters** are tuned with [Optuna](https://optuna.org/) (TPE sampler, median pruning) inside the
 same cross-validation, on every second fold (7 of 14 months), with the original hand-set values as the first
@@ -139,6 +141,10 @@ Key findings:
   431.6 ± 9.3 MW (mean ± SD over random seeds 42, 1 and 2; per seed 427.2 / 425.2 / 442.3). That is on par
   with PSE (433 MW) on average, but seed 2 got worse and the spread between seeds grew. The table above is
   still from before tuning (seed 42).
+- **Seed averaging** (each component trained on 5 seeds) lowered the tuned ensemble further to
+  **419.1 ± 1.7 MW** (3 repeats with disjoint seed sets), below PSE's 433 MW, with outside-winter MAE of
+  397 MW. Keeping only one network (relative target) plus XGBoost gives 428.3 MW, so both networks stay.
+  Winter is still the weak spot (502 MW vs PSE's 431 MW).
 - Results carry a few MW of noise (random seed, tiny data revisions; winter figures move by 10–20 MW), so
   variants differing by 2–3 MW are treated as a tie and compared over several seeds.
 

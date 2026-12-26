@@ -125,17 +125,35 @@ def make_random_forest() -> RandomForestRegressor:
     return RandomForestRegressor(**RF_PARAMS)
 
 
-def make_xgboost() -> XGBRegressor:
-    return XGBRegressor(**XGB_PARAMS)
+def make_xgboost(seed: int | None = None) -> XGBRegressor:
+    return XGBRegressor(**{**XGB_PARAMS, "random_state": RANDOM_STATE if seed is None else seed})
 
 
-def make_mlp() -> EmbeddingMLPRegressor:
-    return EmbeddingMLPRegressor(**MLP_PARAMS, random_state=RANDOM_STATE)
+def make_mlp(seed: int | None = None) -> EmbeddingMLPRegressor:
+    return EmbeddingMLPRegressor(**MLP_PARAMS, random_state=RANDOM_STATE if seed is None else seed)
 
 
-def ratio(make: Callable[[], BaseEstimator]) -> Callable[[], RatioTargetRegressor]:
+def ratio(make: Callable[..., BaseEstimator]) -> Callable[..., RatioTargetRegressor]:
     """Ten sam model, ale z celem względnym: load / load_mean_7d."""
-    return lambda: RatioTargetRegressor(make(), "load_mean_7d")
+    return lambda *args: RatioTargetRegressor(make(*args), "load_mean_7d")
+
+
+# Każdy składnik ensemble uczymy na N_SEEDS ziarnach losowości i uśredniamy (jak Pelekis i in.
+# 2023, którzy uśredniali 30 sieci). Pojedyncza sieć zależy od losowego startu wag: w CV MAE
+# skakało między 425 a 442 MW. Uśrednienie 5 kopii daje 419 ±2 MW wobec 432 ±9 MW (2026-12-26).
+N_SEEDS = 5
+
+
+def make_ensemble() -> AveragingRegressor:
+    """mlp + mlp_ratio + xgboost_ratio, każdy na N_SEEDS ziarnach (razem 15 modeli).
+
+    Każdy składnik ma tyle samo kopii, więc zwykła średnia z 15 prognoz to to samo,
+    co średnia z trzech uśrednionych składników.
+    """
+    seeds = [RANDOM_STATE + i for i in range(N_SEEDS)]
+    return AveragingRegressor(
+        [make(seed) for make in (make_mlp, ratio(make_mlp), ratio(make_xgboost)) for seed in seeds]
+    )
 
 
 CANDIDATES = [
@@ -153,14 +171,14 @@ CANDIDATES = [
     Candidate("xgboost_ratio", ALL_FEATURES, ratio(make_xgboost), "XGBoost, cel względny"),
     Candidate("mlp", ALL_FEATURES, make_mlp, "Sieć neuronowa z embeddingami kalendarza, cel w MW"),
     Candidate("mlp_ratio", ALL_FEATURES, ratio(make_mlp), "Sieć neuronowa z embeddingami, cel względny"),
-    # Wybrany model (CV, notebook 02: MAE 438 MW wobec 468 MW najlepszego pojedynczego modelu
-    # i 433 MW prognozy PSE).
+    # Wybrany model. CV (14 foldów, 3 powtórzenia po 5 ziaren): MAE 419 MW wobec 433 MW prognozy
+    # PSE; bez uśredniania po ziarnach 432 MW, z jedną siecią (mlp_ratio + xgboost_ratio) 428 MW.
     # Sieć i XGBoost mylą się w innych miejscach (np. sieć lepiej przy mrozie, XGBoost jesienią),
     # więc średnia ich prognoz częściowo znosi błędy.
     Candidate(
         "ensemble",
         ALL_FEATURES,
-        lambda: AveragingRegressor([make_mlp(), ratio(make_mlp)(), ratio(make_xgboost)()]),
-        "Średnia: mlp + mlp_ratio + xgboost_ratio (wybrany model)",
+        make_ensemble,
+        "Średnia: mlp + mlp_ratio + xgboost_ratio, każdy na 5 ziarnach (wybrany model)",
     ),
 ]
