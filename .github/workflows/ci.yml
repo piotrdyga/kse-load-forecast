@@ -1,0 +1,53 @@
+# Continuous integration: on every push to main (and on pull requests) GitHub starts a fresh
+# Linux machine, installs the project from scratch and runs the same checks as before a commit:
+# ruff (code style and simple bugs) and pytest (unit tests). No data/ folder is needed,
+# because the tests use small synthetic data and mock all calls to PSE and Open-Meteo.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch: # allows a manual run from the Actions tab
+
+# A newer push cancels a still-running check of an older commit.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        # 3.12 = version declared in the project (pyproject.toml, CLAUDE.md);
+        # 3.14 = version actually used in .venv on the PC.
+        python-version: ["3.12", "3.14"]
+
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v4
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          # CPU-only torch (~200 MB instead of ~2 GB with CUDA); the machine has no GPU anyway.
+          # pip then treats requirements.txt's torch==2.15.0 as already satisfied.
+          pip install torch==2.15.0 --index-url https://download.pytorch.org/whl/cpu
+          pip install -r requirements.txt
+          pip install -e .
+
+      - name: Lint (ruff)
+        run: ruff check .
+
+      - name: Tests (pytest)
+        run: pytest
