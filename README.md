@@ -184,6 +184,8 @@ tests/               pytest: DST handling, no leakage in lags and folds, data co
 notebooks/
     01_eda.ipynb              exploratory analysis (development data only)
     02_model_selection.ipynb  cross-validation and model choice
+airflow/             Airflow image (Dockerfile) and the daily DAG (dags/kse_daily_forecast.py)
+dbt/                 dbt project: BigQuery staging, intermediate and mart layers
 data/                not in git; recreated by the pipeline
 ```
 
@@ -204,3 +206,24 @@ ruff check .                           # lint
 
 The first `update-data` downloads the full history (around 900 API calls, several minutes);
 later runs only fetch the missing days.
+
+## Daily pipeline (Docker + Airflow)
+
+```bash
+docker compose up -d --build   # Postgres + Airflow 3.4 (LocalExecutor); UI at http://localhost:8080
+docker compose down            # stop (data, run history and logs stay)
+```
+
+The DAG `airflow/dags/kse_daily_forecast.py` runs every day at 10:00 Polish time, after PSE has
+published the complete previous day and its own forecast for tomorrow:
+
+`update_data` → `forecast` (retrain the frozen ensemble, forecast tomorrow) → `load_bq` (raw layer
+in BigQuery) → `dbt_build` (staging, intermediate and mart models + tests). Each task retries twice,
+15 minutes apart. Missed days are not backfilled (`catchup=False`): if the computer was off at
+10:00, Airflow runs once as soon as it starts again, forecasting tomorrow from that moment; a
+forecast for a day that has already begun would use information that was not known the day before.
+
+The Airflow image keeps the forecast package and dbt in two separate virtual environments, so
+Airflow never needs access to the Docker socket. Google credentials (gcloud application default
+credentials) are mounted read-only at run time and never stored in an image or in the repository.
+One-off runs without Airflow: `docker compose run --rm forecast` and `docker compose run --rm dbt build`.

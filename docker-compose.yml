@@ -1,11 +1,133 @@
-# One command runs the day-ahead forecast in a container:
-#   docker compose up --build
-# The result is written to data/forecasts/forecast_YYYY-MM-DD.csv on this computer.
-# Later the pipeline (Airflow, MLflow, FastAPI) will be added here as further services.
+# One command starts the whole daily pipeline:
+#   docker compose up -d --build
+# Airflow then runs the DAG airflow/dags/kse_daily_forecast.py every day at 10:00 Polish time
+# (fresh data -> forecast for tomorrow -> BigQuery -> dbt build). Airflow web UI:
+# http://localhost:8080 (only from this computer). Stop: docker compose down (data stays).
+#
+# One-off commands still work without Airflow (services with a profile are not started by "up"):
+#   docker compose run --rm forecast                       (forecast for tomorrow)
+#   docker compose run --rm forecast forecast --day 2026-12-28
+#   docker compose run --rm dbt build                      (dbt models + tests)
+
+# Settings shared by all Airflow services (YAML anchor, merged below with "<<: *airflow-common").
+# Based on the official docker-compose.yaml for Airflow 3.4.1
+# (https://airflow.apache.org/docs/apache-airflow/3.4.1/howto/docker-compose/index.html),
+# slimmed down for a home PC: LocalExecutor (tasks run inside the scheduler container) instead of
+# CeleryExecutor, so no Redis, Celery workers, Flower or triggerer (no deferrable tasks here).
+x-airflow-common: &airflow-common
+  build:
+    context: .
+    dockerfile: airflow/Dockerfile
+    additional_contexts:
+      dbt: ./dbt
+  image: kse-airflow:latest
+  # The same user id (1000) as in the forecast and dbt images: files in data/ and dbt/ written by
+  # one container can be overwritten by the others (Airflow's image allows any uid with group 0).
+  user: "1000:0"
+  environment: &airflow-common-env
+    AIRFLOW__CORE__EXECUTOR: LocalExecutor
+    AIRFLOW__CORE__PARALLELISM: 4
+    AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg://airflow:airflow@postgres/airflow
+    AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+    AIRFLOW__CORE__DEFAULT_TIMEZONE: Europe/Warsaw
+    AIRFLOW__CORE__EXECUTION_API_SERVER_URL: http://airflow-apiserver:8080/execution/
+    # Login: Airflow 3's built-in simple auth manager with everyone as admin, i.e. no password.
+    # Acceptable only because the UI port is bound to 127.0.0.1 (this PC only, see below).
+    AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_ALL_ADMINS: "true"
+    AIRFLOW__API_AUTH__JWT_SECRET: ${AIRFLOW_JWT_SECRET:-kse-local-jwt-secret}
+    AIRFLOW__SCHEDULER__ENABLE_HEALTH_CHECK: "true"
+  volumes:
+    - ./airflow/dags:/opt/airflow/dags:ro
+    - airflow-logs:/opt/airflow/logs
+    # Project data (the same folder the forecast service uses): incremental downloads and
+    # forecasts survive container restarts.
+    - ./data:/opt/kse/data
+    # dbt project from the repo (edits need no rebuild); target/ and logs/ are git-ignored.
+    - ./dbt:/opt/dbt
+    # Google login (gcloud auth application-default login), READ-ONLY and only at run time.
+    - ${APPDATA}/gcloud/application_default_credentials.json:/gcloud/adc.json:ro
+  depends_on: &airflow-common-depends-on
+    postgres:
+      condition: service_healthy
+
 services:
+  # Airflow's own database (run history, task states). Not reachable from outside Docker.
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: airflow
+      POSTGRES_PASSWORD: airflow
+      POSTGRES_DB: airflow
+    volumes:
+      - airflow-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "airflow"]
+      interval: 10s
+      retries: 5
+      start_period: 5s
+    restart: unless-stopped
+
+  # One-off setup on every start: creates or upgrades Airflow's database tables, then exits.
+  airflow-init:
+    <<: *airflow-common
+    command: db migrate
+
+  # Web UI and the API the task processes report to.
+  airflow-apiserver:
+    <<: *airflow-common
+    command: api-server
+    ports:
+      - "127.0.0.1:8080:8080"
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "http://localhost:8080/api/v2/monitor/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    restart: unless-stopped
+    depends_on:
+      <<: *airflow-common-depends-on
+      airflow-init:
+        condition: service_completed_successfully
+
+  # Decides when runs start and, with LocalExecutor, also executes the tasks.
+  airflow-scheduler:
+    <<: *airflow-common
+    command: scheduler
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "http://localhost:8974/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    restart: unless-stopped
+    depends_on:
+      <<: *airflow-common-depends-on
+      airflow-init:
+        condition: service_completed_successfully
+
+  # Reads the DAG files from airflow/dags.
+  airflow-dag-processor:
+    <<: *airflow-common
+    command: dag-processor
+    healthcheck:
+      test: ["CMD-SHELL", 'airflow jobs check --job-type DagProcessorJob --hostname "$${HOSTNAME}"']
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    restart: unless-stopped
+    depends_on:
+      <<: *airflow-common-depends-on
+      airflow-init:
+        condition: service_completed_successfully
+
+  # One-off forecast in its own container (profile "manual": not started by "docker compose up",
+  # so it never runs at the same time as Airflow's forecast and writes the same files).
   forecast:
     build: .
     image: kse-forecast:latest
+    profiles: ["manual"]
     # Bind mount: the data/ folder from the project is visible in the container as /app/data,
     # so downloaded data and forecasts survive after the container is removed and the next run
     # only fetches the missing days.
@@ -15,7 +137,7 @@ services:
     #   docker compose run --rm forecast forecast --day 2026-12-28
 
   # dbt transformations in BigQuery (kse_raw -> kse_staging -> kse_intermediate -> kse_marts).
-  # Not started by "docker compose up" (profile "dbt"); run it explicitly, after load-bq:
+  # Airflow runs them daily; by hand (after load-bq):
   #   docker compose run --rm dbt build      (models + tests)
   #   docker compose run --rm dbt debug      (checks the BigQuery connection)
   dbt:
@@ -31,3 +153,7 @@ services:
     environment:
       GOOGLE_APPLICATION_CREDENTIALS: /gcloud/adc.json
       GOOGLE_CLOUD_PROJECT: kse-load-forecast
+
+volumes:
+  airflow-db:
+  airflow-logs:
