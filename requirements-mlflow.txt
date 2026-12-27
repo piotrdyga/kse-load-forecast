@@ -1,0 +1,6 @@
+# MLflow client for the experiment log (src/kse_forecast/tracking.py). Installed only in the
+# Docker image "forecast" (see Dockerfile), NOT in .venv on the PC: pip would create a new
+# mlflow.exe there, and Avast's sandbox crashed Windows on a newly installed dbt.exe.
+# The code works without this package (logging is then simply off).
+# Keep the version equal to the server image in docker-comp.yml (ghcr.io/mlflow/mlflow).
+mlflow-skinny==3.19.0

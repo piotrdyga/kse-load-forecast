@@ -26,6 +26,11 @@ COPY requirements.txt .
 RUN pip install torch==2.15.0 --index-url https://download.pytorch.org/whl/cpu \
  && pip install -c requirements.txt requests pandas pyarrow holidays scikit-learn xgboost
 
+# 3) MLflow client (experiment log, optional: the forecast also runs without it). Lightweight
+#    "skinny" package: no server or UI, those run in the separate "mlflow" container.
+COPY requirements-mlflow.txt .
+RUN pip install -c requirements.txt -r requirements-mlflow.txt
+
 COPY pyproject.toml README.md LICENSE ./
 COPY src ./src
 

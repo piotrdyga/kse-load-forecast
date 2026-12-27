@@ -24,6 +24,7 @@ from kse_forecast.config import BENCHMARK, LOCAL_TZ, TARGET
 from kse_forecast.features import build_features, build_forecast_features, day_hours_utc, hourly_load
 from kse_forecast.models import CANDIDATES
 from kse_forecast.pse import fetch_day, make_session, update_load
+from kse_forecast.tracking import Run, model_params, start_run
 from kse_forecast.weather import fetch_weather, update_weather, weighted_average
 
 logger = logging.getLogger(__name__)
@@ -78,10 +79,21 @@ def run_forecast(day: str | None = None, update: bool = True) -> pd.DataFrame:
     train = build_features(load, history)
 
     candidate = next(c for c in CANDIDATES if c.name == MODEL_NAME)
+    with start_run("daily_forecast", f"forecast_{day}", tags={"kind": "forecast", "day": day}) as run:
+        result, model, minutes = _train_and_predict(candidate, load, history, train, day)
+        try:  # dziennik jest dodatkiem: żaden jego błąd nie może zatrzymać prognozy
+            _log_forecast(run, candidate, model, result, train, day, minutes)
+        except Exception as exc:
+            logger.warning("MLflow: dziennik prognozy nie powiódł się (%s)", exc)
+    return result
+
+
+def _train_and_predict(candidate, load, history, train, day):
     logger.info("Trening %s na %d h (%s – %s)", MODEL_NAME, len(train), train.index.min(), train.index.max())
     started = time.perf_counter()
     model = candidate.make_model().fit(train[candidate.features], train[TARGET])
-    logger.info("Trening zajął %.1f min", (time.perf_counter() - started) / 60)
+    minutes = (time.perf_counter() - started) / 60
+    logger.info("Trening zajął %.1f min", minutes)
 
     features = build_forecast_features(load, forecast_weather(history, day), day)
     result = pd.DataFrame(
@@ -101,4 +113,34 @@ def run_forecast(day: str | None = None, update: bool = True) -> pd.DataFrame:
     path = config.FORECASTS_DIR / f"forecast_{day}.csv"
     result.to_csv(path)
     logger.info("Zapisano %s", path)
-    return result
+    return result, model, minutes
+
+
+def _log_forecast(run: Run, candidate, model, result: pd.DataFrame, train: pd.DataFrame, day, minutes):
+    """Dziennik MLflow (jeśli włączony): ustawienia, okres treningu, prognoza i nauczony model.
+    Wywoływane po zapisaniu prognozy, więc nie może zmienić jej liczb."""
+    if not run.active:
+        return
+    run.log_params(
+        model_params(candidate)
+        | {
+            "day": day,
+            "train_start_utc": str(train.index.min()),
+            "train_end_utc": str(train.index.max()),
+            "train_hours": len(train),
+        }
+    )
+    forecast, pse = result["forecast_mw"], result["pse_forecast_mw"]
+    run.log_metrics(
+        {
+            "train_minutes": minutes,
+            "forecast_mean_mw": forecast.mean(),
+            "forecast_min_mw": forecast.min(),
+            "forecast_max_mw": forecast.max(),
+            "pse_forecast_mean_mw": pse.mean(),
+            # różnica nasza − PSE (średnia bezwzględna z 24 h); pusta, gdy PSE jeszcze nie opublikowało
+            "mean_abs_diff_vs_pse_mw": (forecast - pse).abs().mean(),
+        }
+    )
+    run.log_artifact(config.FORECASTS_DIR / f"forecast_{day}.csv")
+    run.log_model(model)

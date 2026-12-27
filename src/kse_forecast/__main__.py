@@ -7,6 +7,7 @@ python -m kse_forecast tune            # strojenie hiperparametrów w CV (Optuna
 python -m kse_forecast holdout         # JEDNA końcowa ocena wybranego modelu na holdoucie
 python -m kse_forecast forecast        # świeże dane, trening i prognoza na jutro (24 h)
 python -m kse_forecast load-bq         # surowe dane do BigQuery (pełne odświeżenie)
+python -m kse_forecast import-history  # dawne wyniki (CLAUDE.md) do MLflow, jako import
 """
 
 import argparse
@@ -52,9 +53,13 @@ def cmd_build_features(args: argparse.Namespace) -> None:
 
 
 def cmd_cv(args: argparse.Namespace) -> None:
+    from kse_forecast.tracking import log_cv
+
     dev, _ = split_holdout(pd.read_parquet(config.FEATURES_PATH))  # holdoutu nie dotykamy
-    predictions = cross_validate(dev, CANDIDATES, monthly_folds())
+    candidates = [c for c in CANDIDATES if not args.model or c.name in args.model]
+    predictions = cross_validate(dev, candidates, monthly_folds())
     print(summarize(predictions).to_string())
+    log_cv(predictions, candidates, dev)  # dziennik MLflow, jeśli włączony (tracking.py)
 
 
 def cmd_tune(args: argparse.Namespace) -> None:
@@ -143,6 +148,15 @@ def cmd_load_bq(args: argparse.Namespace) -> None:
         print(f"{config.GCP_PROJECT}.{config.BQ_RAW_DATASET}.{name}: {rows} wierszy")
 
 
+def cmd_import_history(args: argparse.Namespace) -> None:
+    from kse_forecast.history import EXPERIMENT, import_history
+    from kse_forecast.tracking import mlflow_or_none
+
+    if mlflow_or_none() is None:
+        raise SystemExit("MLflow niedostępne: uruchom w kontenerze (docker compose run --rm forecast ...)")
+    print(f"{EXPERIMENT}: zaimportowano {import_history()} przebiegów")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(
         prog="kse_forecast", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
@@ -154,7 +168,14 @@ def main() -> None:
     update.set_defaults(func=cmd_update_data)
 
     sub.add_parser("build-features", help="buduje tabelę cech").set_defaults(func=cmd_build_features)
-    sub.add_parser("cv", help="walidacja krzyżowa kandydatów").set_defaults(func=cmd_cv)
+    cv_parser = sub.add_parser("cv", help="walidacja krzyżowa kandydatów")
+    cv_parser.add_argument(
+        "--model",
+        action="append",
+        choices=[c.name for c in CANDIDATES],
+        help="tylko wybrany kandydat (można powtórzyć), domyślnie wszyscy",
+    )
+    cv_parser.set_defaults(func=cmd_cv)
 
     tune_parser = sub.add_parser("tune", help="strojenie hiperparametrów w CV (Optuna)")
     tune_parser.add_argument("--model", choices=["all", "random_forest", "xgboost", "mlp"], default="all")
@@ -176,6 +197,10 @@ def main() -> None:
         "--table", action="append", choices=list(RAW_TABLES), help="tylko wybrana tabela (można powtórzyć)"
     )
     bq_parser.set_defaults(func=cmd_load_bq)
+
+    sub.add_parser("import-history", help="dawne wyniki z CLAUDE.md do MLflow (jako import)").set_defaults(
+        func=cmd_import_history
+    )
 
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")

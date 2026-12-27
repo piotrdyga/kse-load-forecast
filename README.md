@@ -4,7 +4,7 @@ Day-ahead hourly electricity demand forecasting for the Polish power system (KSE
 the official forecast published by the transmission system operator (PSE).
 
 **Status:** data pipeline (including archived weather forecasts), exploratory analysis and model selection
-with time-series cross-validation. Planned: feature selection, experiment tracking (MLflow), orchestration
+with time-series cross-validation. Planned: feature selection, orchestration
 (Airflow), serving (FastAPI), GCP (GCS + BigQuery), Docker.
 
 ## Problem
@@ -179,6 +179,7 @@ src/kse_forecast/
     models.py        candidate models (sklearn-compatible): random forest, XGBoost, neural net, ensemble
     neural.py        PyTorch MLP with calendar embeddings, wrapped in a sklearn interface
     evaluation.py    metrics and cross-validation runner
+    tracking.py      optional MLflow experiment log (cv, daily forecast)
     __main__.py      command line interface
 tests/               pytest: DST handling, no leakage in lags and folds, data contracts, neural net
 notebooks/
@@ -227,6 +228,30 @@ The Airflow image keeps the forecast package and dbt in two separate virtual env
 Airflow never needs access to the Docker socket. Google credentials (gcloud application default
 credentials) are mounted read-only at run time and never stored in an image or in the repository.
 One-off runs without Airflow: `docker compose run --rm forecast` and `docker compose run --rm dbt build`.
+
+## Experiment tracking (MLflow)
+
+`docker compose up -d` also starts an MLflow 3.19 tracking server with its web UI at
+http://localhost:5000 (SQLite for runs, files for artifacts, both in the Docker volume `mlflow-data`).
+Runs made in the `forecast` container are logged there:
+
+```bash
+docker compose run --rm forecast cv --model ensemble --model mlp_ratio   # experiment "cv"
+docker compose run --rm forecast                                         # experiment "daily_forecast"
+docker compose run --rm forecast import-history                          # earlier results, as imports
+```
+
+- **cv**: one run per candidate with its features and hyperparameters, MAE / RMSE / bias over the whole
+  cross-validation and per fold (next to PSE on the same hours), and the predictions as a file.
+- **daily_forecast**: the training period, training time, the 24-hour forecast (CSV) and the trained
+  ensemble itself (MLflow sklearn format, cloudpickle).
+- **imported_history**: results computed before MLflow (cross-validation and the single holdout test),
+  copied from the project notes and tagged `imported=true`; they are not new runs.
+
+Tracking is optional (`src/kse_forecast/tracking.py`): it is on only when `MLFLOW_TRACKING_URI` is set,
+the `mlflow-skinny` client is installed and the server answers. Otherwise, or if MLflow fails mid-run,
+the code logs a warning and carries on, so the daily Cloud Run job (no MLflow) is unaffected. Logging
+happens after the forecast is written; a forecast made with and without MLflow is identical.
 
 ## Daily pipeline in Google Cloud (Cloud Run)
 
