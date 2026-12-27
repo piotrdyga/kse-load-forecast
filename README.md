@@ -1,11 +1,71 @@
 # kse-load-forecast
 
-Day-ahead hourly electricity demand forecasting for the Polish power system (KSE), benchmarked against
-the official forecast published by the transmission system operator (PSE).
+[![CI](https://github.com/piotrdyga/kse-load-forecast/actions/workflows/ci.yml/badge.svg)](https://github.com/piotrdyga/kse-load-forecast/actions/workflows/ci.yml)
+![Python 3.12](https://img.shields.io/badge/python-3.12-blue)
+![License: MIT](https://img.shields.io/badge/license-MIT-green)
 
-**Status:** data pipeline (including archived weather forecasts), exploratory analysis and model selection
-with time-series cross-validation. Planned: feature selection, orchestration
-(Airflow), serving (FastAPI), GCP (GCS + BigQuery), Docker.
+**Every morning, a forecast of tomorrow's hourly electricity demand in Poland, made automatically in
+Google Cloud and compared with the official forecast of the grid operator (PSE).**
+
+An end-to-end data project: public APIs → Cloud Storage and BigQuery → dbt models with tests → a
+retrained ML ensemble → a FastAPI website, scheduled daily in Cloud Run, with Docker, MLflow and CI.
+
+## At a glance
+
+| | Our model | PSE (official) |
+|---|---|---|
+| **Final test on unseen data** (1 Sep – 25 Dec 2026, 2,785 hours, run once) | **408 MW** MAE | **403 MW** MAE |
+| Cross-validation (14 monthly folds, Jul 2025 – Aug 2026) | **419 MW** MAE | 433 MW MAE |
+
+Average demand is about 18,000 MW, so both forecasts miss by a little over 2% per hour. On unseen data the
+model is **on par with PSE** (a tie on ordinary days), better in September and December, worse in
+November. Its weak spots: it underestimates demand in cold spells and on holidays
+([details](#final-holdout-test-1-sep--25-dec-2026)).
+
+![Website: tomorrow's forecast next to PSE's](docs/images/website_forecast.png)
+
+*The website (FastAPI, page in Polish): tomorrow's 24 hourly values from the model and from PSE.*
+
+## Architecture
+
+```mermaid
+flowchart LR
+    subgraph sources["Public data"]
+        PSE["PSE API<br/>demand + PSE forecast"]
+        OM["Open-Meteo<br/>weather forecasts, 16 cities"]
+    end
+
+    subgraph gcp["Google Cloud (daily, 10:00 Warsaw time)"]
+        SCH["Cloud Scheduler"] --> JOB
+        JOB["Cloud Run job<br/>1. update data<br/>2. retrain ensemble, forecast tomorrow<br/>3. load to BigQuery<br/>4. dbt build"]
+        JOB <--> GCS[("Cloud Storage<br/>raw data, forecast history")]
+        JOB --> RAW[("BigQuery<br/>kse_raw")]
+        RAW --> DBT["dbt<br/>staging → intermediate → marts<br/>+ data tests"]
+        DBT --> MARTS[("BigQuery<br/>kse_marts")]
+        BUD["Budget alert<br/>→ billing cut-off"]
+    end
+
+    PSE --> JOB
+    OM --> JOB
+    MARTS --> WEB["FastAPI website<br/>forecast, results, JSON API"]
+
+    subgraph local["Local (Docker Compose)"]
+        AF["Airflow DAG<br/>(same 4 steps, paused)"]
+        ML["MLflow<br/>experiment log"]
+    end
+
+    GH["GitHub Actions CI<br/>ruff + pytest"]
+```
+
+| Layer | Tools |
+|---|---|
+| Ingestion | Python clients for the PSE OData API and Open-Meteo (retries, incremental updates, data quality checks) |
+| Storage and warehouse | Google Cloud Storage, BigQuery (raw layer loaded from Python) |
+| Transformations | dbt (staging views, intermediate views, mart tables; uniqueness, ranges, gaps, freshness tests) |
+| Modelling | pandas, scikit-learn, XGBoost, PyTorch, Optuna; time-series cross-validation, one-time holdout |
+| Orchestration | Cloud Scheduler + Cloud Run job in production; Airflow 3 locally (paused, same steps) |
+| Serving | FastAPI with Jinja2 pages and Chart.js, JSON API documented at `/docs` |
+| Ops | Docker / Docker Compose, MLflow tracking, GitHub Actions CI, keyless service accounts, budget cut-off |
 
 ## Problem
 
@@ -115,6 +175,9 @@ References:
 
 ## Results (cross-validation, 14 folds, forecast weather)
 
+The final model (tuned ensemble, 5 seeds per component) reaches **419 MW** against PSE's 433 MW; see
+the tuning and seed-averaging notes below. The table compares the candidates before tuning (seed 42).
+
 | Model | MAE [MW] | Bias [MW] | Months better than PSE |
 |---|---|---|---|
 | PSE official forecast | 433 | −157 | – |
@@ -179,7 +242,11 @@ src/kse_forecast/
     models.py        candidate models (sklearn-compatible): random forest, XGBoost, neural net, ensemble
     neural.py        PyTorch MLP with calendar embeddings, wrapped in a sklearn interface
     evaluation.py    metrics and cross-validation runner
+    tuning.py        hyperparameter search (Optuna) inside the same CV
+    forecast.py      day-ahead forecast: fresh data, retrain the ensemble, forecast tomorrow
+    bq.py            raw layer in BigQuery
     tracking.py      optional MLflow experiment log (cv, daily forecast)
+    history.py       earlier results imported into MLflow
     __main__.py      command line interface
 tests/               pytest: DST handling, no leakage in lags and folds, data contracts, neural net
 notebooks/
@@ -187,6 +254,9 @@ notebooks/
     02_model_selection.ipynb  cross-validation and model choice
 airflow/             Airflow image (Dockerfile) and the daily DAG (dags/kse_daily_forecast.py)
 dbt/                 dbt project: BigQuery staging, intermediate and mart layers
+cloud/               Cloud Run job image, Cloud Build config, setup scripts, billing cut-off function
+web/                 FastAPI website reading the BigQuery marts
+docs/images/         screenshots for this README
 data/                not in git; recreated by the pipeline
 ```
 
@@ -228,6 +298,22 @@ The Airflow image keeps the forecast package and dbt in two separate virtual env
 Airflow never needs access to the Docker socket. Google credentials (gcloud application default
 credentials) are mounted read-only at run time and never stored in an image or in the repository.
 One-off runs without Airflow: `docker compose run --rm forecast` and `docker compose run --rm dbt build`.
+
+## Website (FastAPI)
+
+`web/` is a small FastAPI app that reads only the BigQuery marts built by dbt and shows, in Polish,
+tomorrow's forecast next to PSE's, a "how are we doing" page comparing both forecasts with actual
+demand day by day, and a page about the project. The same data is available as JSON (`/api/forecast`,
+`/api/results`, documented at `/docs`).
+
+```bash
+docker compose --profile web up --build web    # http://localhost:8000
+```
+
+![Website: model vs PSE on the holdout](docs/images/website_results.png)
+
+The page is meant to run as a public Cloud Run service with at most one small instance and no instance
+when nobody visits (`cloud/setup_web.sh`); it is not published yet.
 
 ## Experiment tracking (MLflow)
 
