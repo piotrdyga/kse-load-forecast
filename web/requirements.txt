@@ -7,3 +7,5 @@ google-cloud-bigquery==3.47.2
 db-dtypes==1.9.0
 pandas==3.1.0
 pyarrow==26.0.0
+# AI assistant (/asystent): official Claude API client.
+anthropic==2.25.0

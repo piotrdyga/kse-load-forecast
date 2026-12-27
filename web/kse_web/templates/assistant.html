@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block title %}Asystent AI · Prognoza KSE{% endblock %}
+{% block content %}
+<section class="hero">
+  <p class="eyebrow">Asystent AI</p>
+  <h1>Zapytaj o prognozę</h1>
+  <p class="lead">
+    Pytanie zwykłym zdaniem, np. o szczyt zapotrzebowania jutro, o to, jak nam idzie w porównaniu z PSE,
+    albo jak działa model. Liczby asystent bierze z naszych danych, wyjaśnienia z dokumentacji projektu.
+  </p>
+</section>
+
+<section class="card assistant">
+  {% if available %}
+  <form id="ask-form" autocomplete="off">
+    <label for="question" class="label">Twoje pytanie</label>
+    <textarea id="question" name="question" rows="2" maxlength="{{ max_chars }}"
+              placeholder="Np. O której godzinie jutro będzie największe zapotrzebowanie?" required></textarea>
+    <div class="ask-row">
+      <span class="note" id="counter">0 / {{ max_chars }}</span>
+      <button type="submit" id="ask-btn">Zapytaj</button>
+    </div>
+  </form>
+  <div class="examples">
+    <span class="note">Przykłady:</span>
+    <button type="button" class="chip">O której jutro będzie szczyt zapotrzebowania i ile wyniesie?</button>
+    <button type="button" class="chip">Jak wypadł model w porównaniu z PSE na teście końcowym?</button>
+    <button type="button" class="chip">Dlaczego model gorzej radzi sobie w mrozy?</button>
+    <button type="button" class="chip">Skąd bierzecie prognozę pogody?</button>
+  </div>
+  <div id="answer" class="answer" hidden aria-live="polite"></div>
+  <p class="note">
+    Odpowiedzi tworzy model językowy (Claude Haiku). Mogą zawierać błędy: liczby można sprawdzić na stronach
+    <a href="/">Prognoza na jutro</a> i <a href="/wyniki">Jak nam idzie</a>.
+    Limit: {{ per_visitor }} pytań dziennie na osobę. Pytania nie są zapisywane.
+  </p>
+  {% else %}
+  <p>Asystent jest chwilowo wyłączony. Prognozę i wyniki można zobaczyć na pozostałych stronach.</p>
+  {% endif %}
+</section>
+
+<section class="card">
+  <h2>Jak to działa</h2>
+  <ul>
+    <li><strong>Liczby z danych, nie z pamięci modelu.</strong> Asystent może użyć tylko kilku gotowych,
+      bezpiecznych zapytań do naszych tabel (prognoza na dany dzień, trafność, historia zapotrzebowania,
+      stan monitoringu, wyniki testu). Sam nie pisze zapytań do bazy.</li>
+    <li><strong>Wyjaśnienia z dokumentacji (RAG).</strong> Na pytania „jak” i „dlaczego” asystent najpierw
+      wyszukuje fragmenty dokumentacji projektu i odpowiada na ich podstawie.</li>
+    <li><strong>Gdy nie wie, mówi to wprost.</strong></li>
+  </ul>
+</section>
+<script src="/static/assistant.js" defer></script>
+{% endblock %}

@@ -203,6 +203,12 @@ services:
     environment:
       GOOGLE_APPLICATION_CREDENTIALS: /gcloud/adc.json
       GOOGLE_CLOUD_PROJECT: kse-load-forecast
+    # Claude API key for testing the AI assistant on this PC (ANTHROPIC_API_KEY=...).
+    # The file is git-ignored and optional: without it the assistant page says it is off.
+    # In Cloud Run there is no key at all (Workload Identity Federation, kse_web/assistant.py).
+    env_file:
+      - path: ./web/.env.assistant
+        required: false
 
 volumes:
   airflow-db:

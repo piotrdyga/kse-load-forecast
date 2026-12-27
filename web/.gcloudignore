@@ -1,0 +1,7 @@
+# Files "gcloud builds submit web" does NOT upload to Cloud Build.
+# Above all the local Claude API key file used for tests on the PC.
+.gcloudignore
+.env*
+*.env
+**/__pycache__
+.pytest_cache

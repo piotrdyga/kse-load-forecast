@@ -11,11 +11,12 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from fastapi import FastAPI, Request
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
+from pydantic import BaseModel
 
-from kse_web import data
+from kse_web import assistant, data, limits, tools
 
 logging.basicConfig(level=logging.INFO)
 
@@ -30,6 +31,10 @@ app = FastAPI(
 app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
 templates = Jinja2Templates(directory=HERE / "templates")
 cache = data.MartsCache()
+
+MAX_QUESTION_CHARS = 300
+helper = assistant.Assistant(tools.Toolbox(lambda: cache.get()), client=assistant.make_client())
+limiter = limits.Limiter()
 
 MONTHS = ["stycznia", "lutego", "marca", "kwietnia", "maja", "czerwca", "lipca", "sierpnia",
           "września", "października", "listopada", "grudnia"]
@@ -84,6 +89,46 @@ def results_page(request: Request):
 @app.get("/o-projekcie", response_class=HTMLResponse, include_in_schema=False)
 def about_page(request: Request):
     return _page(request, "about.html", active="about")
+
+
+@app.get("/asystent", response_class=HTMLResponse, include_in_schema=False)
+def assistant_page(request: Request):
+    return _page(request, "assistant.html", active="assistant", available=helper.available,
+                 max_chars=MAX_QUESTION_CHARS, per_visitor=limiter.per_visitor)
+
+
+class Question(BaseModel):
+    question: str
+
+
+@app.post("/api/assistant", tags=["assistant"])
+def api_assistant(q: Question, request: Request):
+    """Ask the AI assistant a question about the forecast or the project (limited per day)."""
+    question = " ".join(q.question.split())  # one line, no stray whitespace
+    if not question:
+        return JSONResponse({"answer": "Proszę wpisać pytanie.", "ok": False}, status_code=400)
+    if len(question) > MAX_QUESTION_CHARS:
+        return JSONResponse({"answer": f"Pytanie może mieć najwyżej {MAX_QUESTION_CHARS} znaków.",
+                             "ok": False}, status_code=400)
+    if not helper.available:
+        return JSONResponse({"answer": assistant.UNAVAILABLE, "ok": False}, status_code=503)
+
+    ip = limits.client_ip(request.headers, request.client.host if request.client else "?")
+    decision = limiter.check_and_count(limiter.visitor_id(ip))
+    if not decision.allowed:
+        return JSONResponse({"answer": decision.reason, "ok": False,
+                             "remaining_today": decision.remaining_today}, status_code=429)
+    if not limiter.try_slot():
+        return JSONResponse({"answer": "Asystent odpowiada teraz komuś innemu. Spróbuj za chwilę.",
+                             "ok": False, "remaining_today": decision.remaining_today},
+                            status_code=503)
+    try:
+        ans = helper.ask(question)
+    finally:
+        limiter.release_slot()
+    limiter.add_cost(ans.cost_usd)
+    return {"answer": ans.text, "ok": ans.ok, "tools_used": ans.tools_used,
+            "sources": ans.sources, "remaining_today": decision.remaining_today}
 
 
 @app.get("/api/forecast", tags=["data"])
