@@ -329,7 +329,7 @@ guesses numbers:
   The model only chooses a tool and its arguments; the answer quotes what the tool returned.
 - **Explanations come from RAG:** a small BM25 search over selected sections of this README, the
   monitoring notes and the project notes (`web/make_knowledge.py` builds `web/kse_web/knowledge.json`).
-- **Limits:** 300 characters per question, 10 questions per visitor and 150 in total per day, an
+- **Limits:** 300 characters per question, 20 questions per visitor and 150 in total per day, an
   estimated daily budget, and a prepaid Claude credit as the hard ceiling.
 - **No API key in the cloud:** the Cloud Run service signs in to the Claude API with Workload Identity
   Federation (a short-lived Google identity token exchanged for a short-lived Anthropic token).

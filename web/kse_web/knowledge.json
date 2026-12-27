@@ -132,12 +132,28 @@
    "id": "README.md#16",
    "source": "README",
    "file": "README.md",
+   "title": "Website (FastAPI) › AI assistant (`/asystent`)",
+   "part": 1,
+   "text": "Visitors can ask questions in plain Polish or English, such as \"when will demand peak tomorrow?\" or\n\"why is the model worse in frosty weather?\". Claude Haiku answers, but it never writes SQL and never\nguesses numbers:\n\n- **Numbers come from tools:** six fixed, read-only functions over the dbt marts (tomorrow's forecast,\n  accuracy for a date range, daily load history, model health from monitoring, the final holdout result).\n  The model only chooses a tool and its arguments; the answer quotes what the tool returned.\n\n- **Explanations come from RAG:** a small BM25 search over selected sections of this README, the\n  monitoring notes and the project notes (`web/make_knowledge.py` builds `web/kse_web/knowledge.json`).\n\n- **Limits:** 300 characters per question, 20 questions per visitor and 150 in total per day, an\n  estimated daily budget, and a prepaid Claude credit as the hard ceiling.\n\n- **No API key in the cloud:** the Cloud Run service signs in to the Claude API with Workload Identity\n  Federation (a short-lived Google identity token exchanged for a short-lived Anthropic token)."
+  },
+  {
+   "id": "README.md#17",
+   "source": "README",
+   "file": "README.md",
+   "title": "Website (FastAPI) › AI assistant (`/asystent`)",
+   "part": 2,
+   "text": "Test questions with answers computed from the data: `python -m kse_web.eval_questions` (12/12 on Haiku\nand on Sonnet; Haiku chosen, about $0.0007 per question)."
+  },
+  {
+   "id": "README.md#18",
+   "source": "README",
+   "file": "README.md",
    "title": "Daily pipeline in Google Cloud (Cloud Run)",
    "part": 1,
    "text": "Since 2026-12-27 the same four steps run every day in Google Cloud, so forecasts are made even\nwhen the PC is off (the Airflow DAG is kept, paused, as the local alternative):\n\n- **Cloud Scheduler** starts a **Cloud Run job** at 10:00 Europe/Warsaw; the job runs\n  `cloud/run_pipeline.sh` in the image from `cloud/Dockerfile` (built by Cloud Build) and retries the\n  whole pipeline up to twice. A run takes about 4 minutes.\n\n- The `data/` folder lives in a private **Cloud Storage** bucket mounted at `/app/data`, so the code is\n  the same as on the PC and the history of forecasts is kept.\n\n- Dedicated **service accounts** with only the permissions they need and **no key files**.\n\n- **Cost guard:** a budget for the whole billing account (50 PLN a month, cost before free credits)\n  e-mails at 10 and 50 PLN, and at 50 PLN a small function (`cloud/billing_cutoff`) unlinks every\n  project from billing, following Google's\n  [guide](https://docs.cloud.google.com/billing/docs/how-to/disable-billing-with-notifications).\n  Expected cost: about 1 PLN a month, almost all of it image storage.\n\nDetails and the one-off setup: [cloud/README.md](cloud/README.md)."
   },
   {
-   "id": "docs/monitoring.md#17",
+   "id": "docs/monitoring.md#19",
    "source": "Monitoring modelu",
    "file": "docs/monitoring.md",
    "title": "1. Errors: `mon_forecast_error_rolling`",
@@ -145,7 +161,7 @@
    "text": "One row per forecast day with a complete actual load (unfinished days are left out).\n\n| Column | Meaning |\n|---|---|\n| `mae_7d_mw`, `mae_window_mw` | our MAE over the last 7 and 28 days |\n| `pse_mae_window_mw` | PSE's MAE on the **same hours** |\n| `mae_ratio_to_pse` | our MAE / PSE's MAE |\n| `bias_window_mw` | mean of actual − forecast (plus = we forecast too low) |\n| `error_status` | `insufficient_data` / `ok` / `watch` / `alert` |\n\n**Why compare with PSE and not with a fixed number:** winter is harder for every forecast. A MAE\nof 550 MW in January says little; a MAE 25% above PSE's on the same hours says a lot.\n\n| Status | Rule (28 days) |\n|---|---|\n| `insufficient_data` | fewer than 14 complete days in the window |\n| `alert` | MAE > 1.25 × PSE's, or \\|bias\\| > 400 MW |\n| `watch` | MAE > 1.10 × PSE's, or \\|bias\\| > 300 MW |\n| `ok` | otherwise |\n\nReference points: holdout (1.09–25.12.2026, model trained once, never retrained) MAE 408 MW\nagainst 403 for PSE (ratio 1.01), bias +260 MW. The bias thresholds sit above the holdout's\naverage so the known under-forecast alone does not raise an alarm."
   },
   {
-   "id": "docs/monitoring.md#18",
+   "id": "docs/monitoring.md#20",
    "source": "Monitoring modelu",
    "file": "docs/monitoring.md",
    "title": "1. Errors: `mon_forecast_error_rolling`",
@@ -153,7 +169,7 @@
    "text": "**Thresholds checked on the holdout** (the same SQL on the holdout predictions, before any live\ndata): 46 days `ok`, 26 `watch`, 31 `alert`, 13 `insufficient_data`. `watch` from late October,\n`alert` from 24 November to mid-December (November: MAE 593 against 398 for PSE, bias +484),\nback to `watch` when PSE had a bad December. So the alert fires on the one month that was really\nbad and stays quiet in the good ones. The holdout model was never retrained, so live numbers\nshould be better.\n\n**Noise:** 28 days × 24 h = 672 hours. Even then a winter cold spell can move the MAE by tens of\nMW, which is why one `alert` day is a reason to look, not to change the model."
   },
   {
-   "id": "docs/monitoring.md#19",
+   "id": "docs/monitoring.md#21",
    "source": "Monitoring modelu",
    "file": "docs/monitoring.md",
    "title": "2. Input drift: `mon_input_drift_daily`",
@@ -161,7 +177,7 @@
    "text": "**Drift** means the data the model sees now is different from the data it learned from. A\nmodel is only reliable in conditions similar to its training data.\n\nMeasured per day, against the **same time of year in previous years** (±15 days, at least 300\ndays back), so the season is taken into account (a cold January is compared with earlier\nJanuaries):\n\n| Column | Meaning |\n|---|---|\n| `temp_z`, `temp_z_rolling` | forecast temperature (the model's input) as a z-score: how many standard deviations from the usual value for this time of year; rolling = mean over 14 days |\n| `load_z`, `load_z_rolling` | daily mean load, against days of the same type (Mon–Fri or weekend) |\n| `temp_fcst_mae_rolling_c` | 14-day MAE of the temperature forecast against actual weather |\n| `is_temperature_drift`, `is_load_drift` | \\|rolling z\\| > 1.5 (and at least 20 reference days) |\n| `is_weather_forecast_degraded` | temperature forecast MAE > 1.0 °C (usual 0.53, in frost 0.9) |\n| `is_colder_than_history` | an hour colder than any hour before it: the model extrapolates |\n\nHow to read it:"
   },
   {
-   "id": "docs/monitoring.md#20",
+   "id": "docs/monitoring.md#22",
    "source": "Monitoring modelu",
    "file": "docs/monitoring.md",
    "title": "2. Input drift: `mon_input_drift_daily`",
@@ -169,7 +185,7 @@
    "text": "- **Temperature drift** (an unusually cold or warm season) is expected now and then. It explains\n  errors; the model was weakest in frost (CV: MAE 655 MW below −5 °C).\n\n- **Load drift together with temperature drift** is normal: cold means more heating.\n\n- **Load drift without temperature drift** is the interesting case: the level of demand changed\n  for a reason the model does not know (economy, more rooftop PV, new large consumers). The\n  weekly lag adapts slowly; a lasting shift points to a missing feature or a bias.\n\n- **Weather forecast degraded**: our errors may come from the input, not from the model.\n\nWhat the history shows (all days since 2025-06, the first with a previous-year reference):\ntemperature drift in January–February 2026 (26 and 12 days, the hard winter where the model was\nweakest), load drift in January–February 2026 together with the cold, and **load drift without\ntemperature drift in December 2026** (17 days, load z about +1.2 with temperature z −0.4). That\nfits the holdout's under-forecast in November–December, but it is only a hint, not a proven\ncause."
   },
   {
-   "id": "docs/monitoring.md#21",
+   "id": "docs/monitoring.md#23",
    "source": "Monitoring modelu",
    "file": "docs/monitoring.md",
    "title": "3. Current status: `mon_model_health`",
@@ -177,7 +193,7 @@
    "text": "One row: the latest error status, the latest drift flags, the date of the last forecast run,\ntomorrow's lowest forecast temperature against the coldest hour in the history, and `reasons`,\na list of what needs attention in plain words (empty = all fine).\n\nThe test `dbt/tests/assert_model_health_ok.sql` turns three of them into a **WARN** in the\n`dbt build` log (never an error, so the daily job does not stop):\n\n- error status `alert`,\n\n- no new forecast run for 2 days (the daily job is broken),\n\n- tomorrow is colder than any hour the model has seen.\n\nDrift alone is no warning: it explains errors, it does not measure them."
   },
   {
-   "id": "docs/monitoring.md#22",
+   "id": "docs/monitoring.md#24",
    "source": "Monitoring modelu",
    "file": "docs/monitoring.md",
    "title": "4. Rule for deciding on version 2",
@@ -185,7 +201,7 @@
    "text": "Decide **after at least 90 complete live days** (the end of March 2027 at the earliest), then\nevery quarter. Earlier only if the status is `alert` for 14 days in a row.\n\nStart work on version 2 if at least one holds over the whole live period:\n\n1. MAE more than 5% above PSE's on the same hours, or\n2. `alert` on 30 or more days, or\n3. \\|bias\\| above 200 MW (the cheapest fix: a bias correction, tested in the CV first).\n\nOtherwise version 1 stays, and the numbers are looked at again in a quarter.\n\nUse the drift columns to choose **what** to change: frost errors → more cold history or features\nfor cold; load drift without temperature drift → level/trend feature or bias correction; weather\nforecast degraded → the input, not the model.\n\nHow version 2 is checked (so the live data does not leak into the decision):\n\n- every change goes through the same CV protocol as before, on several random seeds (differences\n  of 2–3 MW are noise),\n\n- the new model runs **in parallel** with version 1 for at least 4 weeks (shadow mode: both\n  forecasts saved, only version 1 shown), and replaces it only if it is better on those new\n  weeks, which neither model has seen when the decision was made."
   },
   {
-   "id": "CLAUDE.md#23",
+   "id": "CLAUDE.md#25",
    "source": "Notatki metodologiczne",
    "file": "CLAUDE.md",
    "title": "Cel projektu",
@@ -193,7 +209,7 @@
    "text": "Godzinowa prognoza zapotrzebowania na moc w Krajowym Systemie Elektroenergetycznym (KSE) **na jutro** (24 wartości), porównywana z oficjalną prognozą PSE (`load_fcst`).\n\nDocelowo projekt end-to-end uruchamiany przez `docker compose up`: GCP (GCS + BigQuery), dbt, Airflow, MLflow, FastAPI, Docker, GitHub Actions, ewentualnie RAG. Na razie etap: pakiet `kse_forecast` (pipeline danych, cechy, CV) + notebooki analityczne."
   },
   {
-   "id": "CLAUDE.md#24",
+   "id": "CLAUDE.md#26",
    "source": "Notatki metodologiczne",
    "file": "CLAUDE.md",
    "title": "Dane",
@@ -201,7 +217,7 @@
    "text": "- **Open-Meteo Previous Runs** `https://previous-runs-api.open-meteo.com/v1/forecast`: archiwalne **prognozy** pogody, model przypięty `ecmwf_ifs025` (`best_match` miesza modele i zmienia się w czasie), zmienne `*_previous_day2`, czyli wartość prognozowana 48 h wcześniej (wariant ostrożny, bo prawdziwe wyprzedzenie prognozy na jutro to do ok. 40 h). Od 2024-06-14. **Na prognozie pogody trenujemy i oceniamy** (`features.parquet`). Pogoda faktyczna zostaje tylko do porównania (`features_actual_weather.parquet`). Błąd prognozy temperatury (średnia z 16 miast, dane deweloperskie): MAE 0,53 °C, zimą 0,61, w mrozie < −5 °C ok. 0,9 °C (prognoza wtedy o ok. 0,6 °C za zimna); dla samej Warszawy 0,94 °C (24 h: 0,73, 7 dni: 2,62). Średnia z wielu miast jest dokładniejsza od pojedynczego miasta, bo błędy częściowo się znoszą. Najsłabsze jest zachmurzenie (korelacja 0,81, prognoza zaniża o ok. 11 pp). Luka: w archiwum brak `cloud_cover` z `ecmwf_ifs025` 17–22.04.2026 (129 h we wszystkich miastach)."
   },
   {
-   "id": "CLAUDE.md#25",
+   "id": "CLAUDE.md#27",
    "source": "Notatki metodologiczne",
    "file": "CLAUDE.md",
    "title": "Dane",
@@ -209,7 +225,7 @@
    "text": "- **Pogoda dla Polski** = średnia z 16 stolic województw (przy dwóch stolicach większe miasto: Bydgoszcz, Zielona Góra) ważona **zużyciem prądu w województwie bez sektora energetycznego** (GUS, Bank Danych Lokalnych, temat P1675, rok 2025: zmienna 8863 „ogółem” minus 8865 „sektor energetyczny” = dział 35 PKD, czyli elektrownie i ich potrzeby własne, oraz górnictwo; linki do API w `weather.py`). Uzasadnienie: waga ma oddawać wpływ lokalnej pogody, a elektrownie i kopalnie pracują w trybie ciągłym i zależą od zapotrzebowania całego kraju, nie od pogody w regionie (w prognozowanym zapotrzebowaniu dalej są, model zna je z lagów). Udziały m.in. Warszawa 17,6%, Katowice 14,1%, Łódź 5,7%, wschód (Lublin, Rzeszów, Białystok) 9,8%. Wagi aktualizować raz w roku (zmieniają się powoli, ludność województw o ok. 0,5% rocznie). Eksperyment 2026-12-02 (CV, ensemble): 8 miast z ludnością miasta 442,2; 16 stolic z ludnością województwa 438,8, ze zużyciem ogółem 439,0, **bez energetyki 435,7**. Sprawdzenie na tych samych danych i 3 ziarnach losowości: 439,4 wobec 444,6 MW (8 miast), lepszy przy każdym ziarnie; zysk poza zimą (ok. −9 MW), zimą w granicach szumu."
   },
   {
-   "id": "CLAUDE.md#26",
+   "id": "CLAUDE.md#28",
    "source": "Notatki metodologiczne",
    "file": "CLAUDE.md",
    "title": "Dane",
@@ -217,7 +233,7 @@
    "text": "- **PSE API** `https://api.raporty.pse.pl/api/kse-load` (OData, bez klucza). Filtr `$filter=business_date eq 'YYYY-MM-DD'`, stronicowanie przez `nextLink`. Rekordy co 15 min (96/dobę; 92 i 100 w dni zmiany czasu). Dane dopiero od **2024-06-14**. Kolumny: `dtime` i `dtime_utc` (**koniec** kwadransa), `load_actual` (target, MW), `load_fcst` (prognoza PSE = benchmark), `business_date`.\n\n- **Open-Meteo archive** `https://archive-api.open-meteo.com/v1/archive`: pogoda godzinowa (UTC) dla 16 stolic województw (`VOIVODESHIP_CAPITALS` w `weather.py`). Zmienne: temperature_2m, apparent_temperature, shortwave_radiation, cloud_cover, wind_speed_10m, precipitation.\n\nUzupełnia ją **model zapasowy** `ecmwf_ifs` (ECMWF 9 km, też `previous_day2`, `FALLBACK_MODEL` w `weather.py`); na Warszawie II–IV 2026 korelacja z modelem głównym 0,76 i MAE wobec faktycznego 21,7 pp (główny 24,0; ECMWF sprzed 4 dni 30,6). Pogody faktycznej do łatania nie używamy (leakage). Tabela cech jest kompletna (0 brakujących godzin)."
   },
   {
-   "id": "CLAUDE.md#27",
+   "id": "CLAUDE.md#29",
    "source": "Notatki metodologiczne",
    "file": "CLAUDE.md",
    "title": "Dane",
@@ -225,7 +241,7 @@
    "text": "Wcześniejszy pozorny zysk zimowy (mróz 656 → 607) okazał się szumem: ponowne pobranie danych zmieniło tylko opad (maks. 0,03 mm), a MAE zmieniło się o 2,4 MW, zima o 17 MW. Możliwe rozwinięcie, świadomie nietestowane (ryzyko dopasowania wag do CV): tylko gospodarstwa domowe i usługi (zmienne 8867, 8869).\n\n- Folder `data/` **nie jest w gicie** (.gitignore). Odtwarza się go poleceniami `python -m kse_forecast update-data` i `python -m kse_forecast build-features`. Pierwsze pobranie trwa kilka minut (ok. 900 zapytań do PSE), kolejne dociągają tylko brakujące dni."
   },
   {
-   "id": "CLAUDE.md#28",
+   "id": "CLAUDE.md#30",
    "source": "Notatki metodologiczne",
    "file": "CLAUDE.md",
    "title": "Metodologia walidacji",
@@ -233,7 +249,7 @@
    "text": "- **Holdout** od 2026-09-01: nie używać w EDA ani przy wyborze modelu i cech. Ocenić na nim model **raz**, na końcu prac.\n\n- **CV:** expanding window, foldy miesięczne 2025-07 … 2026-08 (14). Model trenowany od nowa przed każdym miesiącem na wszystkich wcześniejszych danych.\n\n- Bias = rzeczywiste − prognoza, więc **plus znaczy, że model zaniża**."
   },
   {
-   "id": "CLAUDE.md#29",
+   "id": "CLAUDE.md#31",
    "source": "Notatki metodologiczne",
    "file": "CLAUDE.md",
    "title": "Aktualne wyniki CV (stan na 2026-12-02, notebook 02; pogoda = prognoza 48 h z 16 stolic województw, 19 cech, ziarno 42)",
@@ -241,7 +257,7 @@
    "text": "| Model | MAE [MW] | bias [MW] | foldy lepsze od PSE |\n|---|---|---|---|\n| PSE | 433 | −157 | – |\n| **ensemble** (mlp + mlp_ratio + xgboost_ratio), wybrany | **438** | +57 | 8/14 |\n| mlp_ratio | 468 | +73 | 7/14 |\n| mlp | 477 | +60 | 7/14 |\n| xgboost_ratio | 509 | +37 | 6/14 |\n| xgboost | 520 | +113 | 2/14 |\n| random_forest | 564 | +86 | 3/14 |\n| random_forest_ratio | 572 | +23 | 3/14 |\n| naive_week | 990 | +5 | 0/14 |"
   },
   {
-   "id": "CLAUDE.md#30",
+   "id": "CLAUDE.md#32",
    "source": "Notatki metodologiczne",
    "file": "CLAUDE.md",
    "title": "Aktualne wyniki CV (stan na 2026-12-02, notebook 02; pogoda = prognoza 48 h z 16 stolic województw, 19 cech, ziarno 42)",
@@ -249,7 +265,7 @@
    "text": "Historia zmian wyniku ensemble (szczegóły w historii gita): 458 MW (2026-11-30) → bezwładność cieplna `heating_degrees_mean_72h` (eksperyment 2026-12-01 na danych z kwietniową luką: 455 → 444; mróz < −5 °C 888 → 674; odrzucone średnie temperatury 24 h i 72 h: 459, bo szkodziły poza zimą) → progi Eurostatu → uzupełnienie luki w prognozie zachmurzenia (wróciło 164 h z kwietnia 2026, także PSE 429 → 433) → 442 MW → geografia: 16 stolic województw z wagami z GUS (2026-12-02) → 438 MW → strojenie hiperparametrów (2026-12-26) → ok. 432 MW (średnia z 3 ziaren, rozrzut ±9 MW) → uśrednianie każdego składnika po 5 ziarnach → **419 MW (±2)**.\nRozbicie 458 → 442: realna poprawa modelu to tylko bezwładność cieplna (ok. −11 MW). Reszta to zmiana zbioru oceny: przywrócone godziny po Wielkanocy były łatwe dla nas (ok. 375 MW) i trudne dla PSE (ok. 650 MW); ok. 3 MW różnicy wyszło też przy liczeniu tej samej wersji na innym komputerze (Python 3.14 na PC). Geografia: średnio −5 MW na 3 ziarnach (444,6 → 439,4), wyłącznie poza zimą."
   },
   {
-   "id": "CLAUDE.md#31",
+   "id": "CLAUDE.md#33",
    "source": "Notatki metodologiczne",
    "file": "CLAUDE.md",
    "title": "Aktualne wyniki CV (stan na 2026-12-02, notebook 02; pogoda = prognoza 48 h z 16 stolic województw, 19 cech, ziarno 42)",
@@ -257,7 +273,7 @@
    "text": "**Strojenie hiperparametrów (2026-12-26, Optuna, 48 min: las 30 prób, XGBoost 40, sieć 25).** Na foldach strojenia: sieć (cel względny) 456 → 429, XGBoost (cel względny) 508 → 483, las 584 → 584 (ręczne ustawienia najlepsze, zostają). Nowe: XGBoost 1400 drzew, learning_rate 0,10, max_depth 5, min_child_weight 6,3, subsample 0,75, colsample 0,62; sieć 128-64, dropout 0,05, lr 0,002, weight_decay 2e-5, batch 256. Sprawdzenie ensemble na pełnej CV (14 foldów), ziarna 42 / 1 / 2: ręczne 438,1 / 440,1 / 440,0 (średnio **439,4 ±1,1**, zgodne z wcześniejszym pomiarem), strojone 427,2 / 425,2 / 442,3 (średnio **431,6 ±9,3**). Kryterium z góry (średnia poprawa > 2–3 MW) spełnione, więc strojone parametry przyjęte, ale z zastrzeżeniami: przy ziarnie 2 gorzej, rozrzut między ziarnami wzrósł z ±1 do ±9 MW, a część zysku XGBoost to szczęście ziarna 42, na którym stroiłem (XGBoost ratio: 490,9 przy ziarnie 42, ok. 508 przy 1 i 2). Na ziarnach 1 i 2 (niewidzianych przy strojeniu) poprawa ok. 6 MW. Zima 559 → 536, poza zimą 408 → 404 MW, bias +48 → +58 MW. Notebook 02 i tabela wyżej mają jeszcze liczby sprzed strojenia (ziarno 42)."
   },
   {
-   "id": "CLAUDE.md#32",
+   "id": "CLAUDE.md#34",
    "source": "Notatki metodologiczne",
    "file": "CLAUDE.md",
    "title": "Aktualne wyniki CV (stan na 2026-12-02, notebook 02; pogoda = prognoza 48 h z 16 stolic województw, 19 cech, ziarno 42)",
@@ -265,7 +281,7 @@
    "text": "**Sprawdzone 2026-12-26: prostszy ensemble bez celu względnego** (średnia `mlp` + `xgboost`, oba wprost w MW; pytanie użytkownika, dlaczego cel względny). Pełna CV, ziarna 42 / 1 / 2: z parametrami strojonymi 443,9 / 435,6 / 463,8 (średnio 447,8 ±14,5) wobec 431,6 obecnego ensemble; z ręcznymi 458,9 ±7,7 wobec 439,4. Wersja w MW jest gorsza o 16–20 MW, głównie zimą (587 wobec 536 MW) i bardziej zaniża (bias +88 wobec +58 MW). Uwaga: strojenie robiono na celu względnym, ale przewaga utrzymuje się też przy ręcznych parametrach. To porównanie zmienia naraz dwie rzeczy (cel i liczbę sieci: 2 sieci + XGBoost wobec 1 + 1), więc nie pokazuje, ile daje sam cel względny; do rozdzielenia: 1 sieć + XGBoost, obie z celem względnym. Decyzja: obecny ensemble zostaje (różnica dużo większa niż szum 2–3 MW)."
   },
   {
-   "id": "CLAUDE.md#33",
+   "id": "CLAUDE.md#35",
    "source": "Notatki metodologiczne",
    "file": "CLAUDE.md",
    "title": "Aktualne wyniki CV (stan na 2026-12-02, notebook 02; pogoda = prognoza 48 h z 16 stolic województw, 19 cech, ziarno 42)",
@@ -273,7 +289,7 @@
    "text": "**Uśrednianie po ziarnach (2026-12-26, przyjęte).** Każdy składnik ensemble uczony na 5 ziarnach i uśredniany (`N_SEEDS`, `make_ensemble` w `models.py`, razem 15 modeli; wzór: Pelekis i in. 2023 uśredniali 30 sieci). Pełna CV, parametry strojone, 3 powtórzenia z rozłącznymi zestawami ziaren (0–4, 5–9, 10–14): ensemble z 1 ziarnem 431,6 ±8,6; **z 5 ziarnami 419,1 ±1,7** (zima 502, poza zimą 397, bias +50); jedna sieć (mlp_ratio + xgboost_ratio) z 5 ziarnami 428,3 ±1,2, czyli obie sieci są potrzebne (ok. 9 MW); mlp w MW + xgboost_ratio 429,8. Pojedyncze składniki z 5 ziarnami: mlp_ratio 430,7, mlp 434,1, xgboost_ratio 496,4. PSE 433. Koszt: trening 5 razy dłuższy (CV ensemble ok. 25 min na powtórzenie)."
   },
   {
-   "id": "CLAUDE.md#34",
+   "id": "CLAUDE.md#36",
    "source": "Notatki metodologiczne",
    "file": "CLAUDE.md",
    "title": "Aktualne wyniki CV (stan na 2026-12-02, notebook 02; pogoda = prognoza 48 h z 16 stolic województw, 19 cech, ziarno 42)",
@@ -281,7 +297,7 @@
    "text": "**Szum wyniku (ważne przy porównywaniu wariantów):** ten sam model z innym ziarnem losowości daje MAE różniące się o kilka MW (odchylenie standardowe 1–3 MW; zima 6–11 MW, czyli zimowe liczby skaczą o 10–20 MW). Także drobna zmiana danych (opad różny o ≤ 0,03 mm po ponownym pobraniu z Open-Meteo) zmieniła MAE o 2,4 MW. Różnice rzędu 2–3 MW to remis; warianty porównywać na kilku ziarnach (w skrypcie eksperymentu: nadpisać `models.RANDOM_STATE` i `models.XGB_PARAMS[\"random_state\"]`). Przy tych samych danych i ziarnie wyniki są w pełni powtarzalne.\n\nWnioski:\n\n- **Poza zimą ensemble pobija PSE** (409 wobec 434 MW). W zwykłe dni jest minimalnie lepszy (418 wobec 429). Przewaga PSE to zima (546 wobec 431); styczeń 2026: 664 wobec 408 MW.\n\n- Mróz < −5 °C (551 h): ensemble 655, mlp_ratio 673, mlp 747, xgboost_ratio 1014, random_forest_ratio 1149 MW (PSE 408), czyli sieć ekstrapoluje dużo lepiej od drzew. Bias przy mrozie: ensemble +355, sieci ok. +200, drzewa +660 … +724 MW (PSE +30).\n\n- Dni nietypowe 1,4–2,1 razy gorsze niż PSE (mostowe 1034 wobec 484, święta 854 wobec 530, 24.12–6.01: 765 wobec 546). Kwiecień 2026 słaby (628 wobec 473 MW, Wielkanoc)."
   },
   {
-   "id": "CLAUDE.md#35",
+   "id": "CLAUDE.md#37",
    "source": "Notatki metodologiczne",
    "file": "CLAUDE.md",
    "title": "Aktualne wyniki CV (stan na 2026-12-02, notebook 02; pogoda = prognoza 48 h z 16 stolic województw, 19 cech, ziarno 42)",
@@ -289,7 +305,7 @@
    "text": "- Skażenie lagu tygodniowego (2026-12-03): zwykłe dni, dla których lag 168 h trafia w dzień nietypowy (456 h), mają MAE 831 wobec 380 MW u PSE i bias ok. +590 MW (model zaniża, bo „pamięta” niski poziom ze święta), co daje ok. +20 MW całego MAE. Lag 48 h w tej samej sytuacji kosztuje tylko ok. 1 MW (model mu mniej ufa), więc zostaje bez zmian.\n\n- Od 8:00 do 23:00 ensemble jest na poziomie PSE albo lepszy (różnica od −32 do +8 MW, lepszy w 14 z 16 godzin). Cała strata jest w nocy i rano (0–7, ok. 20–55 MW).\n\n- Koszt niepewności pogody: ensemble 434 MW (pogoda faktyczna) wobec 438 MW (prognoza), czyli tylko ok. 5 MW (sieć 17, XGBoost 5). Porównanie z PSE jest uczciwe.\n\n- Permutation importance (ensemble, 4 foldy): kalendarz ok. 1430 MW, lag 168 h 670, lag 48 h 310, święta 255, temperatura 150, słońce/zachmurzenie 150, średnia 7 dni 90, bezwładność cieplna 23 (styczeń 65, lato i jesień ok. 0), wiatr i opad 25 MW (kandydat do usunięcia).\n\n- Cel względny pomaga sieci i XGBoost (9 i 12 MW) i obniża bias drzew. Ensemble jest o 30 MW lepszy od najlepszego składnika."
   },
   {
-   "id": "CLAUDE.md#36",
+   "id": "CLAUDE.md#38",
    "source": "Notatki metodologiczne",
    "file": "CLAUDE.md",
    "title": "Końcowy test na holdoucie (2026-12-26, wykonany raz, model zamrożony w commicie 9fb4fac)",
@@ -297,7 +313,7 @@
    "text": "Protokół ustalony przed wynikiem: `python -m kse_forecast holdout`, ensemble (15 modeli, ziarna 42–46) uczony **raz** na wszystkich danych deweloperskich (do 31.08.2026), prognoza każdej godziny 1.09–25.12.2026 (2785 h, 0 braków; dane pobrane 26.12 do 25.12, część deweloperska tabeli cech bez zmian). Bez ponownego uczenia w trakcie holdoutu (w CV model uczył się od nowa co miesiąc), więc test jest ostrożny. Prognozy w `data/processed/holdout_predictions.parquet`.\n\n| okres | ensemble MAE | PSE MAE | ensemble bias | PSE bias |\n|---|---|---|---|---|\n| **całość** | **408** | **403** | +260 | −186 |\n| zwykłe dni (2689 h) | 399 | 398 | +266 | −202 |\n| dni nietypowe (96 h) | 663 | 518 | +95 | +263 |\n| 2026-09 | 301 | 370 | +217 | −197 |\n| 2026-10 | 340 | 300 | +194 | −168 |\n| 2026-11 | 593 | 398 | +484 | +34 |\n| 2026-12 (do 25.12) | 401 | 574 | +126 | −461 |"
   },
   {
-   "id": "CLAUDE.md#37",
+   "id": "CLAUDE.md#39",
    "source": "Notatki metodologiczne",
    "file": "CLAUDE.md",
    "title": "Końcowy test na holdoucie (2026-12-26, wykonany raz, model zamrożony w commicie 9fb4fac)",
@@ -305,7 +321,7 @@
    "text": "Wnioski: na nowych danych model jest **na poziomie PSE** (408 wobec 403 MW, w zwykłe dni remis 399 wobec 398), lepszy we wrześniu i grudniu, wyraźnie gorszy w listopadzie. Wynik CV (419) się potwierdził (holdout ma inne miesiące, więc liczby nie są wprost porównywalne). Główny problem: model **systematycznie zaniża** (bias +260 MW, w listopadzie +484), a PSE zawyża. Możliwe przyczyny do sprawdzenia w wersji 2 (nie na tym holdoucie): brak ponownego uczenia przez prawie 4 miesiące, początek sezonu grzewczego. Dni nietypowe dalej słabsze niż u PSE."
   },
   {
-   "id": "CLAUDE.md#38",
+   "id": "CLAUDE.md#40",
    "source": "Notatki metodologiczne",
    "file": "CLAUDE.md",
    "title": "Kluczowe wnioski z EDA (notebook 01, dane deweloperskie, prognoza pogody)",
@@ -313,7 +329,7 @@
    "text": "- Dane kompletne: brak braków i duplikatów, doby 92/100 kwadransów to dni zmiany czasu.\n\n- Zależność od temperatury jest liniowa przy zimnie: ok. +230 MW/°C poniżej 15 °C, aż do −10 °C (na pogodzie faktycznej 233); powyżej 21 °C ok. +290 MW/°C (tylko 57 dni roboczych). Progi to **standard Eurostatu** (link w `features.py`): grzanie 15 °C, chłodzenie 21 °C (baza Eurostatu), ciągła formuła max(0, …). **Decyzja użytkownika (2026-12-02): progów nie dopasowujemy do danych** (wyszukiwanie progów usunięte z EDA jako zbędne); EDA tylko mierzy MW/°C przy progach Eurostatu.\n\n- Zima 2025/26 dużo mroźniejsza od 2024/25 (wg prognozy min. −17,5 °C wobec −10,9 °C; 551 wobec 79 godzin poniżej −5 °C; pogoda faktyczna: −15,0 wobec −10,3 °C, 499 wobec 94 h).\n\n- Brak wyraźnego trendu po usunięciu wpływu temperatury.\n\n- Dni mostowe i okres 24.12–2.01: od −9 do −22% (święto w dzień roboczy średnio −23%).\n\n- W słoneczne letnie południa zapotrzebowanie jest niższe mimo wyższej temperatury (PV za licznikiem): na pogodzie faktycznej ok. −380 do −440 MW, na prognozie od −130 do −440 MW i mniej regularnie (prognoza źle przypisuje część dni)."
   },
   {
-   "id": "CLAUDE.md#39",
+   "id": "CLAUDE.md#41",
    "source": "Notatki metodologiczne",
    "file": "CLAUDE.md",
    "title": "Kluczowe wnioski z EDA (notebook 01, dane deweloperskie, prognoza pogody)",

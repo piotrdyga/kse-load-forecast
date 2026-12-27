@@ -23,7 +23,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime
 from zoneinfo import ZoneInfo
 
-PER_VISITOR_PER_DAY = int(os.environ.get("KSE_ASSISTANT_PER_VISITOR_PER_DAY", "10"))
+PER_VISITOR_PER_DAY = int(os.environ.get("KSE_ASSISTANT_PER_VISITOR_PER_DAY", "20"))
 MIN_SECONDS_BETWEEN = float(os.environ.get("KSE_ASSISTANT_MIN_SECONDS_BETWEEN", "10"))
 GLOBAL_PER_DAY = int(os.environ.get("KSE_ASSISTANT_GLOBAL_PER_DAY", "150"))
 DAILY_BUDGET_USD = float(os.environ.get("KSE_ASSISTANT_DAILY_BUDGET_USD", "0.50"))

@@ -15,7 +15,8 @@ import argparse
 import re
 import time
 from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
+from zoneinfo import ZoneInfo
 
 from kse_web import assistant, data, tools
 
@@ -53,17 +54,37 @@ def build_cases(tb: tools.Toolbox) -> list[Case]:
 
     health = tb.get_model_health()
     status = health.get("error_status", "")
-    status_words = {"insufficient_data": r"za mało|zbyt mało|niewystarcz|mało danych|kilka dni|"
+    status_words = {"insufficient_data": r"za mało|zbyt mało|niewystarcz|wystarczaj|mało danych|kilka dni|"
                                          r"za krótk|zbyt krótk|dopiero",
                     "ok": r"dobrze|w normie|poprawn|ok", "watch": r"obserw|uwag|watch",
                     "alert": r"alarm|alert|źle|gorzej"}[status] if status else "."
 
     old_day = (date.fromisoformat(fc["date"]) - timedelta(days=400)).isoformat()
+    pse_peak = fc["pse"]["peak_mw"]
+
+    # "last week" as the assistant sees it: the 7 days before today (Warsaw time).
+    today = datetime.now(ZoneInfo("Europe/Warsaw")).date()
+    week = tb.get_forecast_accuracy((today - timedelta(days=7)).isoformat(),
+                                    (today - timedelta(days=1)).isoformat())
+    if "error" in week:
+        week_check, week_expected = says_unknown, "mówi, że nie ma jeszcze zakończonych dni"
+    else:
+        week_check = lambda t: (near(t, week["mean_mae_ours_mw"], 1)  # noqa: E731
+                                and near(t, week["mean_mae_pse_mw"], 1))
+        week_expected = (f"{week['n_days']} dni: MAE {week['mean_mae_ours_mw']} wobec "
+                         f"{week['mean_mae_pse_mw']} MW")
 
     return [
         Case("O której godzinie jutro będzie największe zapotrzebowanie i ile wyniesie?",
              lambda t: near(t, peak, 1) and peak_hour[:2] in t,
              f"szczyt {peak} MW o {peak_hour} ({fc['date']})"),
+        Case("Czym nasza prognoza na jutro różni się od prognozy PSE?",
+             lambda t: near(t, peak, 1) and (pse_peak is None or near(t, pse_peak, 1)),
+             f"szczyt nasz {peak} MW, PSE {pse_peak} MW"),
+        Case("Jak trafne były wasze prognozy w ostatnim tygodniu w porównaniu z PSE?",
+             week_check, week_expected),
+        Case("O ile rośnie zapotrzebowanie, gdy robi się zimniej?",
+             lambda t: near(t, 230, 5), "ok. 230 MW na każdy stopień poniżej 15 °C"),
         Case("Jaki był wynik modelu i PSE na końcowym teście?",
              lambda t: near(t, hold["mae_ours"], 0) and near(t, hold["mae_pse"], 0),
              f"MAE {hold['mae_ours']} wobec {hold['mae_pse']} MW"),
