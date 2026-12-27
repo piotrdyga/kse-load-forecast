@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- Site icon: a daily electricity demand curve (low at night, peak in the afternoon). -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#1f4f8f"/>
+      <stop offset="1" stop-color="#0d1b2e"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="14" fill="url(#bg)"/>
+  <path d="M10 52H54" stroke="#6f93c8" stroke-width="3" stroke-linecap="round" opacity=".7"/>
+  <path d="M10 43C16 45 20 45 24 39C28 33 30 21 36 20C42 19 46 21 50 25C54 29 54 33 56 35"
+        fill="none" stroke="#ffb547" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="38" cy="19.8" r="4.6" fill="#fff"/>
+</svg>

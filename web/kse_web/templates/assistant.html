@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Asystent AI · Prognoza KSE{% endblock %}
-{% block content %}
-<section class="hero">
+{% block hero %}
+<section class="hero wrap">
   <p class="eyebrow">Asystent AI</p>
   <h1>Zapytaj o prognozę</h1>
   <p class="lead">
@@ -9,7 +9,8 @@
     albo jak działa model. Liczby asystent bierze z naszych danych, wyjaśnienia z dokumentacji projektu.
   </p>
 </section>
-
+{% endblock %}
+{% block content %}
 <section class="card assistant">
   {% if available %}
   <form id="ask-form" autocomplete="off">

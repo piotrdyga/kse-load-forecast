@@ -1,0 +1,62 @@
+/* Dark theme ("night, sky blue and amber"), loaded after style.css.
+   To go back to the light look, remove the <link> to this file in templates/base.html. */
+:root {
+  --bg: #0f1a2e;
+  --card: #1b2942;
+  --ink: #e8eef8;
+  --muted: #a3b2c9;
+  --line: rgba(148,178,220,.14);
+  --ours: #38bdf8;
+  --pse: #fbbf24;
+  --actual: #f1f5f9;
+  --good: #4ade80;
+  --bad: #f87171;
+  --shadow: 0 1px 0 rgba(255,255,255,.04) inset, 0 16px 36px -12px rgba(0,0,0,.55);
+  --chart-text: #9fb0c8;
+  --chart-title: #8396b2;
+  --chart-grid: rgba(148,178,220,.12);
+  --chart-axis: rgba(148,178,220,.28);
+  --chart-guide: rgba(255,255,255,.3);
+  --chart-point: #0f1a2e;
+  --tooltip-bg: rgba(7,13,26,.96);
+  color-scheme: dark;
+}
+body { background: linear-gradient(180deg, #0b1526 0, var(--bg) 700px) no-repeat, var(--bg); }
+a { color: #7dd3fc; }
+
+/* Header and photo blend into the dark page */
+.masthead {
+  --shade: linear-gradient(180deg, rgba(7,13,26,.86) 0%, rgba(7,13,26,.55) 45%, rgba(11,21,38,.96) 100%);
+  background-color: #070d1a;
+}
+.eyebrow { color: var(--pse); }
+nav a.on { background: var(--ours); color: #04121f; }
+
+/* Tiles and cards */
+.stat { background: linear-gradient(180deg, #223352 0%, var(--card) 100%); }
+.stat::before { background: linear-gradient(90deg, var(--ours), #7dd3fc); }
+.stats > .stat:nth-child(2)::before { background: linear-gradient(90deg, #818cf8, #a5b4fc); }
+.stats > .stat:nth-child(3)::before { background: linear-gradient(90deg, #2dd4bf, #5eead4); }
+.stats > .stat:nth-child(4)::before { background: linear-gradient(90deg, var(--pse), #fde68a); }
+.stats.inner .stat { background: #16233a; }
+.legend .key { background: #16233a; }
+.step .n { background: linear-gradient(135deg, var(--ours), #818cf8); color: #04121f; }
+.step p { color: #b6c3d6; }
+
+/* Tables */
+table.hours tbody tr:nth-child(odd) { background: rgba(255,255,255,.025); }
+tbody tr:hover { background: rgba(56,189,248,.08); }
+.badge.ours { background: rgba(56,189,248,.15); color: var(--ours); }
+.badge.pse { background: rgba(251,191,36,.15); color: var(--pse); }
+
+/* Assistant */
+.assistant textarea { background: #111d33; color: var(--ink); }
+.assistant textarea::placeholder { color: #7486a1; }
+.assistant button#ask-btn { color: #04121f; }
+.chip { background: #16233a; }
+.chip:hover { background: #22355a; }
+.answer { background: #142238; }
+
+/* Footer */
+.foot { background: #070d1a; border-top: 1px solid var(--line); color: #8fa1bb; }
+.foot a { color: #7dd3fc; }

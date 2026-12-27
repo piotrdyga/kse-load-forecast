@@ -5,18 +5,23 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}Prognoza zapotrzebowania na prąd w Polsce{% endblock %}</title>
   <meta name="description" content="Godzinowa prognoza zapotrzebowania na moc w KSE na jutro, porównana z prognozą PSE.">
-  <link rel="stylesheet" href="/static/style.css">
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⚡</text></svg>">
+  <link rel="preload" href="/static/fonts/plus-jakarta-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/static/style.css?v=5">
+  <link rel="stylesheet" href="/static/theme-dark.css?v=1">
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
+  <meta name="theme-color" content="#070d1a">
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.6.4/dist/chart.umd.min.js"
           integrity="sha384-QNblkbyxBIEDBeWMlGbRmPym07awAt0w3j/IL6gBfgQ85NJYarUUYonyyUpT8zPS"
           crossorigin="anonymous" defer></script>
-  <script src="/static/charts.js" defer></script>
+  <script src="/static/charts.js?v=3" defer></script>
 </head>
 <body>
+  <div class="masthead">
   <header class="top">
     <div class="wrap top-inner">
       <a class="brand" href="/">
-        <span class="bolt">⚡</span>
+        <img class="logo" src="/static/favicon.svg" alt="" width="44" height="44">
         <span>
           <strong>Prognoza KSE</strong>
           <small>zapotrzebowanie na moc w Polsce</small>
@@ -30,18 +35,24 @@
       </nav>
     </div>
   </header>
+  {% block hero %}{% endblock %}
+  </div>
 
   <main class="wrap">
     {% block content %}{% endblock %}
   </main>
 
-  <footer class="wrap foot">
+  <footer class="foot">
+    <div class="wrap">
     <p>
       Dane: <a href="https://raporty.pse.pl/" rel="noopener">PSE</a> (zapotrzebowanie i prognoza PSE),
       <a href="https://open-meteo.com/" rel="noopener">Open-Meteo</a> (prognozy pogody, CC BY 4.0).
+      Zdjęcie w tle: Elektrownia Turów,
+      <a href="https://commons.wikimedia.org/wiki/File:Elektrownia_Tur%C3%B3w_czerwiec_2019.jpg" rel="noopener">Pracowniksamozatrudniony, Wikimedia Commons</a> (CC0).
       Projekt portfolio, nie jest powiązany z PSE.
       Kod: <a href="{{ repo_url }}" rel="noopener">GitHub</a> · API: <a href="/docs">/docs</a>
     </p>
+    </div>
   </footer>
 </body>
 </html>

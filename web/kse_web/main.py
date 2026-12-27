@@ -52,7 +52,9 @@ def mw(value) -> str:
     """12345.0 -> '12 345' (Polish thousands separator), None -> '–'."""
     if value is None:
         return "–"
-    return f"{value:,.0f}".replace(",", "\u202f")
+    # No-break space: the web font has no glyph for the narrow one (U+202F), and Intl pl-PL in the
+    # charts uses U+00A0 too.
+    return f"{value:,.0f}".replace(",", "\u00a0")
 
 
 def today_warsaw() -> str:

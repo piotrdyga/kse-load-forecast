@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}O projekcie · Prognoza KSE{% endblock %}
-{% block content %}
-<section class="hero">
+{% block hero %}
+<section class="hero wrap">
   <p class="eyebrow">O projekcie</p>
   <h1>Jak powstaje ta prognoza</h1>
   <p class="lead">
@@ -9,7 +9,8 @@
     przez model, po codzienną automatyczną prognozę w chmurze i tę stronę.
   </p>
 </section>
-
+{% endblock %}
+{% block content %}
 <section class="steps">
   <div class="step"><span class="n">1</span><h3>Dane</h3>
     <p>Zapotrzebowanie i prognoza PSE co 15 minut z API PSE, prognozy pogody (ECMWF) dla 16 miast wojewódzkich z Open-Meteo, średnia ważona zużyciem prądu w województwach (GUS).</p></div>

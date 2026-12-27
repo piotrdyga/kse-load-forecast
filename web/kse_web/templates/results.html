@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Jak nam idzie · Prognoza KSE{% endblock %}
-{% block content %}
-<section class="hero">
+{% block hero %}
+<section class="hero wrap">
   <p class="eyebrow">Jak nam idzie</p>
   <h1>Kto był bliżej prawdy: nasz model czy PSE?</h1>
   <p class="lead">
@@ -10,7 +10,8 @@
     prognoza minęła się z rzeczywistością. Mniej znaczy lepiej.
   </p>
 </section>
-
+{% endblock %}
+{% block content %}
 {% if res.n_days == 0 %}
   <section class="card notice">
     <h2>Codzienne prognozy dopiero ruszyły</h2>
