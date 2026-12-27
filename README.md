@@ -333,7 +333,7 @@ guesses numbers:
   sends back the last ten questions and answers word for word plus a short summary of older ones
   (written by the model in a small extra call; kept only in the open tab, never on the server; treated
   as untrusted, cut to a fixed length, and numbers are always fetched again with the tools).
-- **Limits:** 300 characters per question, 40 questions per visitor and 150 in total per day, an
+- **Limits:** 300 characters per question, 40 questions per visitor and 300 in total per day, an
   estimated daily budget, and a prepaid Claude credit as the hard ceiling.
 - **No API key in the cloud:** the Cloud Run service signs in to the Claude API with Workload Identity
   Federation (a short-lived Google identity token exchanged for a short-lived Anthropic token).

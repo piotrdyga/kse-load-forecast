@@ -25,7 +25,7 @@ from zoneinfo import ZoneInfo
 
 PER_VISITOR_PER_DAY = int(os.environ.get("KSE_ASSISTANT_PER_VISITOR_PER_DAY", "40"))
 MIN_SECONDS_BETWEEN = float(os.environ.get("KSE_ASSISTANT_MIN_SECONDS_BETWEEN", "10"))
-GLOBAL_PER_DAY = int(os.environ.get("KSE_ASSISTANT_GLOBAL_PER_DAY", "150"))
+GLOBAL_PER_DAY = int(os.environ.get("KSE_ASSISTANT_GLOBAL_PER_DAY", "300"))
 DAILY_BUDGET_USD = float(os.environ.get("KSE_ASSISTANT_DAILY_BUDGET_USD", "0.50"))
 MAX_CONCURRENT = int(os.environ.get("KSE_ASSISTANT_MAX_CONCURRENT", "2"))
 MAX_VISITORS_TRACKED = 20_000  # memory guard

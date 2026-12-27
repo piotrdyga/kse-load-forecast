@@ -142,7 +142,7 @@
    "file": "README.md",
    "title": "Website (FastAPI) › AI assistant (`/asystent`)",
    "part": 2,
-   "text": "- **Limits:** 300 characters per question, 40 questions per visitor and 150 in total per day, an\n  estimated daily budget, and a prepaid Claude credit as the hard ceiling.\n\n- **No API key in the cloud:** the Cloud Run service signs in to the Claude API with Workload Identity\n  Federation (a short-lived Google identity token exchanged for a short-lived Anthropic token).\n\nTest questions with answers computed from the data: `python -m kse_web.eval_questions` (12/12 on Haiku\nand on Sonnet; Haiku chosen, about $0.0007 per question)."
+   "text": "- **Limits:** 300 characters per question, 40 questions per visitor and 300 in total per day, an\n  estimated daily budget, and a prepaid Claude credit as the hard ceiling.\n\n- **No API key in the cloud:** the Cloud Run service signs in to the Claude API with Workload Identity\n  Federation (a short-lived Google identity token exchanged for a short-lived Anthropic token).\n\nTest questions with answers computed from the data: `python -m kse_web.eval_questions` (12/12 on Haiku\nand on Sonnet; Haiku chosen, about $0.0007 per question)."
   },
   {
    "id": "README.md#18",
