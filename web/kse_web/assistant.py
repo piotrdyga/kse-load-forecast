@@ -19,6 +19,7 @@ Logging in to the Claude API, without a key file where possible:
 import json
 import logging
 import os
+import re
 import time
 import urllib.request
 from dataclasses import dataclass, field
@@ -84,6 +85,11 @@ class Answer:
     output_tokens: int = 0
     cost_usd: float = 0.0
     seconds: float = 0.0
+
+
+def plain(text: str) -> str:
+    """The page shows plain text: drop Markdown bold/italic markers the model sometimes adds."""
+    return re.sub(r"\*\*(.+?)\*\*|__(.+?)__", lambda m: m.group(1) or m.group(2), text)
 
 
 def cost_usd(model: str, input_tokens: int, output_tokens: int) -> float:
@@ -171,7 +177,7 @@ class Assistant:
                 if response.stop_reason != "tool_use":
                     text = "".join(b.text for b in response.content if b.type == "text").strip()
                     if response.stop_reason in ("end_turn", "stop_sequence") and text:
-                        answer.text = text
+                        answer.text = plain(text)
                     elif response.stop_reason == "refusal":
                         answer.text = "Na to pytanie nie odpowiem. Zapytaj o prognozę lub projekt."
                     else:  # max_tokens or anything unexpected: do not show a cut-off answer

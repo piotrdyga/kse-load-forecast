@@ -182,3 +182,7 @@ def test_endpoint_when_assistant_off(monkeypatch):
     client = TestClient(main.app)
     assert "wyłączony" in client.get("/asystent").text
     assert client.post("/api/assistant", json={"question": "?"}).status_code == 503
+
+
+def test_markdown_bold_is_removed():
+    assert assistant.plain("**Brak danych** o __mrozach__, 2 * 3") == "Brak danych o mrozach, 2 * 3"
