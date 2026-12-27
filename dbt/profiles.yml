@@ -1,0 +1,16 @@
+# Connection to BigQuery. No secrets here: method "oauth" uses Google Application Default
+# Credentials (gcloud auth application-default login), mounted into the container read-only.
+kse:
+  target: dev
+  outputs:
+    dev:
+      type: bigquery
+      method: oauth
+      project: kse-load-forecast
+      # Base dataset; custom schemas give kse_staging, kse_intermediate, kse_marts.
+      dataset: kse
+      location: EU
+      threads: 4
+      job_execution_timeout_seconds: 300
+      job_retries: 1
+      priority: interactive

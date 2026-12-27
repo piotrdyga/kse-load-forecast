@@ -1,0 +1,28 @@
+name: kse
+version: "1.0.0"
+profile: kse
+
+model-paths: ["models"]
+seed-paths: ["seeds"]
+test-paths: ["tests"]
+macro-paths: ["macros"]
+clean-targets: ["target", "logs"]
+
+# BigQuery sandbox (no billing): no DML (INSERT/UPDATE/MERGE), so no incremental models or
+# snapshots. Views and full-refresh tables (CREATE OR REPLACE TABLE ... AS SELECT, which is DDL)
+# work. The data is small (~90k load rows, ~360k weather rows), so a full rebuild takes seconds.
+models:
+  kse:
+    staging:
+      +schema: staging
+      +materialized: view
+    intermediate:
+      +schema: intermediate
+      +materialized: view
+    marts:
+      +schema: marts
+      +materialized: table
+
+seeds:
+  kse:
+    +schema: staging

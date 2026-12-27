@@ -1,0 +1,26 @@
+version: 2
+
+sources:
+  - name: kse_raw
+    description: >
+      Raw data loaded by `python -m kse_forecast load-bq` (full refresh, 1:1 copies of the
+      local files plus `_loaded_at`).
+    database: kse-load-forecast
+    schema: kse_raw
+    config:
+      loaded_at_field: _loaded_at
+      # dbt source freshness: warn when the raw layer was not reloaded for 2 days.
+      freshness:
+        warn_after: {count: 2, period: day}
+        error_after: {count: 7, period: day}
+    tables:
+      - name: pse_load
+        description: PSE API kse-load, one row per 15-minute interval (dtime_utc = END of interval).
+      - name: weather_forecast_cities
+        description: >
+          Open-Meteo Previous Runs API, ecmwf_ifs025 (fallback ecmwf_ifs), value forecast 48 h
+          earlier (previous_day2), hourly UTC, 16 voivodeship capitals. The model trains on this.
+      - name: weather_actual_cities
+        description: Open-Meteo archive (actual weather), hourly UTC, 16 cities. Only for comparison.
+      - name: forecasts
+        description: Our day-ahead forecasts (all data/forecasts/forecast_YYYY-MM-DD.csv files).

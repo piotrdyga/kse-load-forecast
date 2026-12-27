@@ -1,0 +1,84 @@
+version: 2
+
+models:
+  - name: stg_pse__load_15min
+    description: PSE quarter-hours. interval_end_utc = dtime_utc from the API (end of the quarter).
+    columns:
+      - name: interval_end_utc
+        data_tests: [unique, not_null]
+      - name: business_date
+        data_tests: [not_null]
+      - name: load_actual_mw
+        description: Actual load (target), MW.
+        data_tests:
+          - not_null
+          - value_between:
+              arguments: {min_value: 5000, max_value: 35000}
+      - name: load_pse_forecast_mw
+        description: PSE's official forecast (benchmark), MW.
+        data_tests:
+          - not_null
+          - value_between:
+              arguments: {min_value: 5000, max_value: 35000}
+
+  - name: stg_weather__forecast_cities
+    description: Weather forecast (48 h ahead) per city and UTC hour.
+    data_tests:
+      - unique_combination:
+          arguments: {columns: [city, time_utc]}
+    columns: &weather_columns
+      - name: time_utc
+        data_tests: [not_null]
+      - name: city
+        data_tests:
+          - not_null
+          - relationships:
+              arguments: {to: ref('stg_city_weights'), field: city}
+      - name: temperature_c
+        data_tests:
+          - value_between:
+              arguments: {min_value: -40, max_value: 45}
+      - name: cloud_cover_pct
+        data_tests:
+          - value_between:
+              arguments: {min_value: 0, max_value: 100}
+      - name: shortwave_radiation_wm2
+        data_tests:
+          - value_between:
+              arguments: {min_value: 0, max_value: 1400}
+
+  - name: stg_weather__actual_cities
+    description: Actual weather per city and UTC hour (comparison only).
+    data_tests:
+      - unique_combination:
+          arguments: {columns: [city, time_utc]}
+    columns: *weather_columns
+
+  - name: stg_forecasts
+    description: Our day-ahead forecasts, every run kept.
+    data_tests:
+      - unique_combination:
+          arguments: {columns: [time_utc, created_at_utc]}
+    columns:
+      - name: time_utc
+        data_tests: [not_null]
+      - name: forecast_mw
+        data_tests:
+          - not_null
+          - value_between:
+              arguments: {min_value: 5000, max_value: 35000}
+      - name: model
+        data_tests:
+          - accepted_values:
+              arguments: {values: ['ensemble']}
+
+  - name: stg_city_weights
+    description: Weights of the 16 voivodeship capitals (GUS, consumption without the energy sector).
+    columns:
+      - name: city
+        data_tests: [unique, not_null]
+      - name: weight_gwh
+        data_tests:
+          - not_null
+          - value_between:
+              arguments: {min_value: 1, max_value: 100000}

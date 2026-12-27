@@ -13,3 +13,21 @@ services:
       - ./data:/app/data
     # Default command from the Dockerfile is "forecast"; to forecast a given day use e.g.
     #   docker compose run --rm forecast forecast --day 2026-12-28
+
+  # dbt transformations in BigQuery (kse_raw -> kse_staging -> kse_intermediate -> kse_marts).
+  # Not started by "docker compose up" (profile "dbt"); run it explicitly, after load-bq:
+  #   docker compose run --rm dbt build      (models + tests)
+  #   docker compose run --rm dbt debug      (checks the BigQuery connection)
+  dbt:
+    build: ./dbt
+    image: kse-dbt:latest
+    profiles: ["dbt"]
+    volumes:
+      # The dbt project from the repo: edits are visible without rebuilding the image.
+      - ./dbt:/dbt
+      # Google login (gcloud auth application-default login) from Windows, READ-ONLY and only
+      # at run time: the file never goes into the image or the repository.
+      - ${APPDATA}/gcloud/application_default_credentials.json:/gcloud/adc.json:ro
+    environment:
+      GOOGLE_APPLICATION_CREDENTIALS: /gcloud/adc.json
+      GOOGLE_CLOUD_PROJECT: kse-load-forecast

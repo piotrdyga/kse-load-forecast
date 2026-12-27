@@ -1,0 +1,31 @@
+version: 2
+
+models:
+  - name: fct_load_weather_hourly
+    description: >
+      One row per UTC hour: actual load, PSE forecast, weighted weather forecast (the model's
+      input) and actual weather, with the Warsaw calendar. For analysis and the website.
+    columns:
+      - name: time_utc
+        data_tests: [unique, not_null]
+      - name: day_of_week
+        description: 1 = Monday ... 7 = Sunday (local time).
+        data_tests:
+          - accepted_values:
+              arguments: {values: [1, 2, 3, 4, 5, 6, 7], quote: false}
+
+  - name: fct_forecast_vs_actual_hourly
+    description: >
+      Our forecast (latest run per hour) against PSE's forecast and the actual load.
+      error = actual - forecast, so plus means the forecast was too low.
+    columns:
+      - name: time_utc
+        data_tests: [unique, not_null]
+      - name: forecast_mw
+        data_tests: [not_null]
+
+  - name: fct_forecast_daily
+    description: Daily MAE and bias, ours and PSE's, on hours with a complete actual load.
+    columns:
+      - name: target_date
+        data_tests: [unique, not_null]

@@ -1,0 +1,4 @@
+# dbt runs only in its Docker image (dbt/Dockerfile), never in the Windows .venv:
+# on the PC Avast sandboxes the new dbt.exe launcher and the system crashes (2026-12-27).
+dbt-core==1.12.8
+dbt-bigquery==1.12.5

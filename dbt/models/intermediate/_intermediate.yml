@@ -1,0 +1,18 @@
+version: 2
+
+models:
+  - name: int_load_hourly
+    description: PSE load averaged to UTC hours (as hourly_load() in features.py).
+    columns:
+      - name: time_utc
+        data_tests: [unique, not_null]
+  - name: int_weather_forecast_poland_hourly
+    description: Weighted weather for Poland from the 48 h forecast, only hours with all 16 cities.
+    columns:
+      - name: time_utc
+        data_tests: [unique, not_null]
+  - name: int_weather_actual_poland_hourly
+    description: Weighted actual weather for Poland, only hours with all 16 cities.
+    columns:
+      - name: time_utc
+        data_tests: [unique, not_null]
