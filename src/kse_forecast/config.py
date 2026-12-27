@@ -3,6 +3,7 @@
 Dzięki temu żaden moduł ani notebook nie ma wpisanych na sztywno ścieżek typu "../data/raw".
 """
 
+import os
 from pathlib import Path
 
 import pandas as pd
@@ -39,3 +40,12 @@ HOLDOUT_START = pd.Timestamp("2026-09-01", tz=LOCAL_TZ)
 # raz zbiorem testowym, a model uczy się na wszystkim, co było przed nim.
 # Pierwszy fold ma ok. 12 miesięcy historii, czyli model widzi pełny cykl roczny.
 CV_FIRST_TEST_MONTH = pd.Timestamp("2025-07-01", tz=LOCAL_TZ)
+
+# --- Google Cloud: BigQuery ------------------------------------------------------------------
+# Identyfikator projektu GCP nie jest tajny (logowanie idzie przez Application Default
+# Credentials z gcloud, poza repo). Zmienna środowiskowa pozwala podpiąć inny projekt.
+GCP_PROJECT = os.environ.get("KSE_GCP_PROJECT", "kse-load-forecast")
+# Surowa warstwa: dane dokładnie jak w data/raw, pod dbt. Lokalizacji zbioru nie da się
+# później zmienić; EU (multi-region) ma najwięcej funkcji BigQuery i trzyma dane w UE.
+BQ_RAW_DATASET = "kse_raw"
+BQ_LOCATION = "EU"

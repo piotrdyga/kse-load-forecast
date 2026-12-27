@@ -6,6 +6,7 @@ python -m kse_forecast cv              # walidacja krzyżowa wszystkich kandydat
 python -m kse_forecast tune            # strojenie hiperparametrów w CV (Optuna), ok. 1 h
 python -m kse_forecast holdout         # JEDNA końcowa ocena wybranego modelu na holdoucie
 python -m kse_forecast forecast        # świeże dane, trening i prognoza na jutro (24 h)
+python -m kse_forecast load-bq         # surowe dane do BigQuery (pełne odświeżenie)
 """
 
 import argparse
@@ -14,6 +15,7 @@ import logging
 import pandas as pd
 
 from kse_forecast import config
+from kse_forecast.bq import RAW_TABLES
 from kse_forecast.evaluation import cross_validate, summarize
 from kse_forecast.features import build_features
 from kse_forecast.models import CANDIDATES
@@ -117,6 +119,30 @@ def cmd_forecast(args: argparse.Namespace) -> None:
     print(table.assign(time_local=table["time_local"].dt.strftime("%Y-%m-%d %H:%M")).to_string(index=False))
 
 
+def cmd_load_bq(args: argparse.Namespace) -> None:
+    from google.auth.exceptions import DefaultCredentialsError
+
+    from kse_forecast.bq import load_raw
+
+    try:
+        # Opcjonalnie: certyfikaty z magazynu systemu (np. gdy antywirus podmienia certyfikaty
+        # HTTPS). Weryfikacja zostaje włączona; bez pakietu działa zwykły certifi.
+        import truststore
+
+        truststore.inject_into_ssl()
+    except ImportError:
+        pass
+
+    try:
+        counts = load_raw(tables=args.table)
+    except DefaultCredentialsError:
+        raise SystemExit(
+            "Brak logowania do Google Cloud. Uruchom raz: gcloud auth application-default login"
+        ) from None
+    for name, rows in counts.items():
+        print(f"{config.GCP_PROJECT}.{config.BQ_RAW_DATASET}.{name}: {rows} wierszy")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(
         prog="kse_forecast", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
@@ -144,6 +170,12 @@ def main() -> None:
     forecast_parser.add_argument("--day", help="doba do prognozy (YYYY-MM-DD), domyślnie jutro")
     forecast_parser.add_argument("--no-update", action="store_true", help="bez pobierania nowych danych")
     forecast_parser.set_defaults(func=cmd_forecast)
+
+    bq_parser = sub.add_parser("load-bq", help="surowe dane do BigQuery (pełne odświeżenie)")
+    bq_parser.add_argument(
+        "--table", action="append", choices=list(RAW_TABLES), help="tylko wybrana tabela (można powtórzyć)"
+    )
+    bq_parser.set_defaults(func=cmd_load_bq)
 
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
