@@ -10,6 +10,9 @@ Google Cloud and compared with the official forecast of the grid operator (PSE).
 An end-to-end data project: public APIs → Cloud Storage and BigQuery → dbt models with tests → a
 retrained ML ensemble → a FastAPI website, scheduled daily in Cloud Run, with Docker, MLflow and CI.
 
+**Live website:** [kse-web-1085077385747.europe-west1.run.app](https://kse-web-1085077385747.europe-west1.run.app) (in Polish; the first visit after a quiet
+period takes a few seconds while Cloud Run starts).
+
 ## At a glance
 
 | | Our model | PSE (official) |
@@ -24,7 +27,7 @@ November. Its weak spots: it underestimates demand in cold spells and on holiday
 
 ![Website: tomorrow's forecast next to PSE's](docs/images/website_forecast.png)
 
-*The website (FastAPI, page in Polish): tomorrow's 24 hourly values from the model and from PSE.*
+*[The website](https://kse-web-1085077385747.europe-west1.run.app) (FastAPI, page in Polish): tomorrow's 24 hourly values from the model and from PSE.*
 
 ## Architecture
 
@@ -312,8 +315,8 @@ docker compose --profile web up --build web    # http://localhost:8000
 
 ![Website: model vs PSE on the holdout](docs/images/website_results.png)
 
-The page is meant to run as a public Cloud Run service with at most one small instance and no instance
-when nobody visits (`cloud/setup_web.sh`); it is not published yet.
+The page runs as a public Cloud Run service at **https://kse-web-1085077385747.europe-west1.run.app**, with at most one small
+instance and no instance when nobody visits (`cloud/setup_web.sh`).
 
 ## Experiment tracking (MLflow)
 
