@@ -33,5 +33,21 @@ gcloud run deploy "$SERVICE" --image="$IMAGE" --region="$REGION" \
   --min-instances=0 --max-instances=1 --concurrency=80 --cpu=1 --memory=512Mi \
   --timeout=30 --set-env-vars=GOOGLE_CLOUD_PROJECT="$PROJECT"
 
+# 4) AI assistant (/asystent): logs in to the Claude API with Workload Identity Federation, no key.
+#    a) Read access to the monitoring tables (model health):
+bq add-iam-policy-binding --member="serviceAccount:$WEB_SA" --role=roles/bigquery.dataViewer \
+  "$PROJECT:kse_monitoring"
+#    b) In the Claude Console: Workload identity > Connect workload > Google Cloud, with the
+#       service account e-mail ($WEB_SA), its unique ID
+#       (gcloud iam service-accounts describe "$WEB_SA" --format="value(uniqueId)")
+#       and audience https://api.anthropic.com. The wizard shows four IDs (not secrets, but kept
+#       out of this public repo): put them in the environment before running c).
+#    c) Give them to the service:
+gcloud run services update "$SERVICE" --region="$REGION" --update-env-vars=\
+"ANTHROPIC_FEDERATION_RULE_ID=$ANTHROPIC_FEDERATION_RULE_ID,ANTHROPIC_ORGANIZATION_ID=$ANTHROPIC_ORGANIZATION_ID,\
+ANTHROPIC_SERVICE_ACCOUNT_ID=$ANTHROPIC_SERVICE_ACCOUNT_ID,ANTHROPIC_WORKSPACE_ID=$ANTHROPIC_WORKSPACE_ID"
+#    Cost ceiling = the prepaid credit in the Claude Console (no auto-reload); the page adds its own
+#    limits (10 questions per visitor and 150 in total per day, about $0.50 a day at most).
+
 # Later updates of the page: steps 2 and 3 again (the deploy keeps the settings above).
 gcloud run services describe "$SERVICE" --region="$REGION" --format="value(status.url)"

@@ -318,6 +318,25 @@ docker compose --profile web up --build web    # http://localhost:8000
 The page runs as a public Cloud Run service at **https://kse-web-1085077385747.europe-west1.run.app**, with at most one small
 instance and no instance when nobody visits (`cloud/setup_web.sh`).
 
+### AI assistant (`/asystent`)
+
+Visitors can ask questions in plain Polish or English, such as "when will demand peak tomorrow?" or
+"why is the model worse in frosty weather?". Claude Haiku answers, but it never writes SQL and never
+guesses numbers:
+
+- **Numbers come from tools:** six fixed, read-only functions over the dbt marts (tomorrow's forecast,
+  accuracy for a date range, daily load history, model health from monitoring, the final holdout result).
+  The model only chooses a tool and its arguments; the answer quotes what the tool returned.
+- **Explanations come from RAG:** a small BM25 search over selected sections of this README, the
+  monitoring notes and the project notes (`web/make_knowledge.py` builds `web/kse_web/knowledge.json`).
+- **Limits:** 300 characters per question, 10 questions per visitor and 150 in total per day, an
+  estimated daily budget, and a prepaid Claude credit as the hard ceiling.
+- **No API key in the cloud:** the Cloud Run service signs in to the Claude API with Workload Identity
+  Federation (a short-lived Google identity token exchanged for a short-lived Anthropic token).
+
+Test questions with answers computed from the data: `python -m kse_web.eval_questions` (12/12 on Haiku
+and on Sonnet; Haiku chosen, about $0.0007 per question).
+
 ## Experiment tracking (MLflow)
 
 `docker compose up -d` also starts an MLflow 3.19 tracking server with its web UI at
