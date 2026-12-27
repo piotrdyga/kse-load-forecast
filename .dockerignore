@@ -1,0 +1,16 @@
+# Files Docker does NOT send to the image build: smaller, faster builds and no local data,
+# environments or private notes inside the image.
+.git
+.github
+.venv
+.pytest_cache
+.ruff_cache
+**/__pycache__
+*.egg-info
+data
+notebooks
+tests
+CLAUDE.md
+CLAUDE.local.md
+Dockerfile
+docker-compose.yml

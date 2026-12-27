@@ -1,0 +1,15 @@
+# One command runs the day-ahead forecast in a container:
+#   docker compose up --build
+# The result is written to data/forecasts/forecast_YYYY-MM-DD.csv on this computer.
+# Later the pipeline (Airflow, MLflow, FastAPI) will be added here as further services.
+services:
+  forecast:
+    build: .
+    image: kse-forecast:latest
+    # Bind mount: the data/ folder from the project is visible in the container as /app/data,
+    # so downloaded data and forecasts survive after the container is removed and the next run
+    # only fetches the missing days.
+    volumes:
+      - ./data:/app/data
+    # Default command from the Dockerfile is "forecast"; to forecast a given day use e.g.
+    #   docker compose run --rm forecast forecast --day 2026-12-28
