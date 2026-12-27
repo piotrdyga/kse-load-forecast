@@ -50,12 +50,14 @@ tbody tr:hover { background: rgba(56,189,248,.08); }
 .badge.pse { background: rgba(251,191,36,.15); color: var(--pse); }
 
 /* Assistant */
-.assistant textarea { background: #111d33; color: var(--ink); }
-.assistant textarea::placeholder { color: #7486a1; }
+.chat-form textarea { background: #111d33; color: var(--ink); }
+.chat-form textarea::placeholder { color: #7486a1; }
 .assistant button#ask-btn { color: #04121f; }
+.msg.user { color: #04121f; }
+.msg.bot { background: #142238; }
+.chat-side { background: #16233a; }
 .chip { background: #16233a; }
 .chip:hover { background: #22355a; }
-.answer { background: #142238; }
 
 /* Footer */
 .foot { background: #070d1a; border-top: 1px solid var(--line); color: #8fa1bb; }

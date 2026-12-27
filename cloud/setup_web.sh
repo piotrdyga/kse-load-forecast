@@ -47,7 +47,7 @@ gcloud run services update "$SERVICE" --region="$REGION" --update-env-vars=\
 "ANTHROPIC_FEDERATION_RULE_ID=$ANTHROPIC_FEDERATION_RULE_ID,ANTHROPIC_ORGANIZATION_ID=$ANTHROPIC_ORGANIZATION_ID,\
 ANTHROPIC_SERVICE_ACCOUNT_ID=$ANTHROPIC_SERVICE_ACCOUNT_ID,ANTHROPIC_WORKSPACE_ID=$ANTHROPIC_WORKSPACE_ID"
 #    Cost ceiling = the prepaid credit in the Claude Console (no auto-reload); the page adds its own
-#    limits (20 questions per visitor and 150 in total per day, about $0.50 a day at most).
+#    limits (40 questions per visitor and 150 in total per day, about $0.50 a day at most).
 
 # Later updates of the page: steps 2 and 3 again (the deploy keeps the settings above).
 gcloud run services describe "$SERVICE" --region="$REGION" --format="value(status.url)"

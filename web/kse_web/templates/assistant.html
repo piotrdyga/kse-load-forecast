@@ -13,33 +13,54 @@
 {% block content %}
 <section class="card assistant">
   {% if available %}
-  <form id="ask-form" autocomplete="off">
-    <label for="question" class="label">Twoje pytanie</label>
-    <textarea id="question" name="question" rows="2" maxlength="{{ max_chars }}"
-              placeholder="Np. O której godzinie jutro będzie największe zapotrzebowanie?" required></textarea>
-    <div class="ask-row">
-      <span class="note" id="counter">0 / {{ max_chars }}</span>
-      <button type="submit" id="ask-btn">Zapytaj</button>
+  <div class="chat-layout">
+    <div class="chat">
+      <div id="chat-log" class="chat-log" aria-live="polite">
+        <div class="msg bot greet">
+          <p>Cześć! Jestem asystentem projektu Prognoza KSE. Zapytaj o prognozę na jutro, o to, jak nam idzie
+            w porównaniu z PSE, o historię zapotrzebowania albo o to, jak działa model. Możesz dopytywać,
+            np. „a o 8:00?” albo „a jak wypadło PSE?”.</p>
+        </div>
+      </div>
+      <div class="examples" id="examples">
+        <span class="note">Na początek:</span>
+        <button type="button" class="chip">O której jutro będzie szczyt zapotrzebowania i ile wyniesie?</button>
+        <button type="button" class="chip">Czym nasza prognoza na jutro różni się od prognozy PSE?</button>
+        <button type="button" class="chip">Jak trafne były wasze prognozy w ostatnim tygodniu w porównaniu z PSE?</button>
+        <button type="button" class="chip">Jak wypadł model w porównaniu z PSE na teście końcowym?</button>
+        <button type="button" class="chip">W którym miesiącu testu końcowego model wypadł najgorzej?</button>
+        <button type="button" class="chip">Kiedy w styczniu 2026 zapotrzebowanie było najwyższe?</button>
+        <button type="button" class="chip">O ile rośnie zapotrzebowanie, gdy robi się zimniej?</button>
+        <button type="button" class="chip">Dlaczego model gorzej radzi sobie w mrozy?</button>
+        <button type="button" class="chip">Skąd bierzecie prognozę pogody?</button>
+        <button type="button" class="chip">Czy model działa teraz poprawnie?</button>
+      </div>
+      <form id="ask-form" class="chat-form" autocomplete="off">
+        <label for="question" class="sr-only">Twoje pytanie</label>
+        <textarea id="question" name="question" rows="1" maxlength="{{ max_chars }}"
+                  placeholder="Napisz pytanie…" required></textarea>
+        <button type="submit" id="ask-btn" aria-label="Wyślij">Wyślij</button>
+      </form>
+      <p class="note chat-counter"><span id="counter">0 / {{ max_chars }}</span> znaków · Enter wysyła, Shift+Enter nowa linia</p>
     </div>
-  </form>
-  <div class="examples">
-    <span class="note">Przykłady:</span>
-    <button type="button" class="chip">O której jutro będzie szczyt zapotrzebowania i ile wyniesie?</button>
-    <button type="button" class="chip">Czym nasza prognoza na jutro różni się od prognozy PSE?</button>
-    <button type="button" class="chip">Jak trafne były wasze prognozy w ostatnim tygodniu w porównaniu z PSE?</button>
-    <button type="button" class="chip">Jak wypadł model w porównaniu z PSE na teście końcowym?</button>
-    <button type="button" class="chip">W którym miesiącu testu końcowego model wypadł najgorzej?</button>
-    <button type="button" class="chip">Kiedy w styczniu 2026 zapotrzebowanie było najwyższe?</button>
-    <button type="button" class="chip">O ile rośnie zapotrzebowanie, gdy robi się zimniej?</button>
-    <button type="button" class="chip">Dlaczego model gorzej radzi sobie w mrozy?</button>
-    <button type="button" class="chip">Skąd bierzecie prognozę pogody?</button>
-    <button type="button" class="chip">Czy model działa teraz poprawnie?</button>
+    <aside class="chat-side">
+      <div class="ring" id="ring" data-max="{{ per_visitor }}" role="img"
+           aria-label="Pozostało {{ per_visitor }} z {{ per_visitor }} pytań na dziś">
+        <svg viewBox="0 0 120 120" aria-hidden="true">
+          <circle class="ring-bg" cx="60" cy="60" r="52"></circle>
+          <circle class="ring-fg" id="ring-fg" cx="60" cy="60" r="52"></circle>
+        </svg>
+        <div class="ring-text"><strong id="ring-left">{{ per_visitor }}</strong><span>z {{ per_visitor }}</span></div>
+      </div>
+      <p class="ring-label">pytań zostało Ci dziś</p>
+      <button type="button" id="new-chat" class="ghost-btn">Nowa rozmowa</button>
+      <p class="note side-note">Asystent pamięta dosłownie 10 ostatnich pytań, a starsze w skrócie, aż do „Nowej rozmowy”. Rozmowa nie jest zapisywana
+        na serwerze: zna ją tylko ta karta przeglądarki i znika po odświeżeniu strony.</p>
+    </aside>
   </div>
-  <div id="answer" class="answer" hidden aria-live="polite"></div>
   <p class="note">
     Odpowiedzi tworzy model językowy (Claude Haiku). Mogą zawierać błędy: liczby można sprawdzić na stronach
     <a href="/">Prognoza na jutro</a> i <a href="/wyniki">Jak nam idzie</a>.
-    Limit: {{ per_visitor }} pytań dziennie na osobę. Pytania nie są zapisywane.
   </p>
   {% else %}
   <p>Asystent jest chwilowo wyłączony. Prognozę i wyniki można zobaczyć na pozostałych stronach.</p>
@@ -57,5 +78,5 @@
     <li><strong>Gdy nie wie, mówi to wprost.</strong></li>
   </ul>
 </section>
-<script src="/static/assistant.js" defer></script>
+<script src="/static/assistant.js?v=4" defer></script>
 {% endblock %}

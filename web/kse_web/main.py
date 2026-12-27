@@ -14,7 +14,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from kse_web import assistant, data, limits, tools
 
@@ -99,8 +99,17 @@ def assistant_page(request: Request):
                  max_chars=MAX_QUESTION_CHARS, per_visitor=limiter.per_visitor)
 
 
+class Turn(BaseModel):
+    role: str
+    text: str
+
+
 class Question(BaseModel):
     question: str
+    # Earlier turns of the conversation, kept only in the visitor's browser (never on the server).
+    # Untrusted: assistant.clean_history cuts each message and the total to a fixed length.
+    history: list[Turn] = Field(default_factory=list, max_length=100)
+    summary: str = Field(default="", max_length=5000)  # running summary of older turns (untrusted)
 
 
 @app.post("/api/assistant", tags=["assistant"])
@@ -125,12 +134,21 @@ def api_assistant(q: Question, request: Request):
                              "ok": False, "remaining_today": decision.remaining_today},
                             status_code=503)
     try:
-        ans = helper.ask(question)
+        ans = helper.ask(question, [h.model_dump() for h in q.history], q.summary)
     finally:
         limiter.release_slot()
     limiter.add_cost(ans.cost_usd)
     return {"answer": ans.text, "ok": ans.ok, "tools_used": ans.tools_used,
-            "sources": ans.sources, "remaining_today": decision.remaining_today}
+            "sources": ans.sources, "remaining_today": decision.remaining_today,
+            "summary": ans.summary, "summarized": ans.summarized}
+
+
+@app.get("/api/assistant/limit", tags=["assistant"])
+def api_assistant_limit(request: Request):
+    """How many questions this visitor has left today (counts nothing)."""
+    ip = limits.client_ip(request.headers, request.client.host if request.client else "?")
+    return {"remaining_today": limiter.remaining(limiter.visitor_id(ip)),
+            "per_visitor": limiter.per_visitor}
 
 
 @app.get("/api/forecast", tags=["data"])

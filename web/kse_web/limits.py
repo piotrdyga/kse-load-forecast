@@ -23,7 +23,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime
 from zoneinfo import ZoneInfo
 
-PER_VISITOR_PER_DAY = int(os.environ.get("KSE_ASSISTANT_PER_VISITOR_PER_DAY", "20"))
+PER_VISITOR_PER_DAY = int(os.environ.get("KSE_ASSISTANT_PER_VISITOR_PER_DAY", "40"))
 MIN_SECONDS_BETWEEN = float(os.environ.get("KSE_ASSISTANT_MIN_SECONDS_BETWEEN", "10"))
 GLOBAL_PER_DAY = int(os.environ.get("KSE_ASSISTANT_GLOBAL_PER_DAY", "150"))
 DAILY_BUDGET_USD = float(os.environ.get("KSE_ASSISTANT_DAILY_BUDGET_USD", "0.50"))
@@ -96,6 +96,15 @@ class Limiter:
             day.per_visitor[visitor] = used + 1
             day.last_seen[visitor] = self._clock()
             return Decision(True, remaining_today=self.per_visitor - used - 1)
+
+    def remaining(self, visitor: str) -> int:
+        """Questions this visitor has left today (0 when the shared daily limit is used up).
+        Only looks, counts nothing."""
+        with self._lock:
+            day = self._current()
+            if day.questions >= self.global_per_day or day.spent_usd >= self.budget_usd:
+                return 0
+            return max(0, self.per_visitor - day.per_visitor.get(visitor, 0))
 
     def add_cost(self, usd: float) -> None:
         with self._lock:

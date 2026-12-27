@@ -134,7 +134,7 @@
    "file": "README.md",
    "title": "Website (FastAPI) › AI assistant (`/asystent`)",
    "part": 1,
-   "text": "Visitors can ask questions in plain Polish or English, such as \"when will demand peak tomorrow?\" or\n\"why is the model worse in frosty weather?\". Claude Haiku answers, but it never writes SQL and never\nguesses numbers:\n\n- **Numbers come from tools:** six fixed, read-only functions over the dbt marts (tomorrow's forecast,\n  accuracy for a date range, daily load history, model health from monitoring, the final holdout result).\n  The model only chooses a tool and its arguments; the answer quotes what the tool returned.\n\n- **Explanations come from RAG:** a small BM25 search over selected sections of this README, the\n  monitoring notes and the project notes (`web/make_knowledge.py` builds `web/kse_web/knowledge.json`).\n\n- **Limits:** 300 characters per question, 20 questions per visitor and 150 in total per day, an\n  estimated daily budget, and a prepaid Claude credit as the hard ceiling.\n\n- **No API key in the cloud:** the Cloud Run service signs in to the Claude API with Workload Identity\n  Federation (a short-lived Google identity token exchanged for a short-lived Anthropic token)."
+   "text": "Visitors can ask questions in plain Polish or English, such as \"when will demand peak tomorrow?\" or\n\"why is the model worse in frosty weather?\". Claude Haiku answers, but it never writes SQL and never\nguesses numbers:\n\n- **Numbers come from tools:** six fixed, read-only functions over the dbt marts (tomorrow's forecast,\n  accuracy for a date range, daily load history, model health from monitoring, the final holdout result).\n  The model only chooses a tool and its arguments; the answer quotes what the tool returned.\n\n- **Explanations come from RAG:** a small BM25 search over selected sections of this README, the\n  monitoring notes and the project notes (`web/make_knowledge.py` builds `web/kse_web/knowledge.json`).\n\n- **A conversation, not single questions:** follow-ups such as \"and at 8:00?\" work because the browser\n  sends back the last ten questions and answers word for word plus a short summary of older ones\n  (written by the model in a small extra call; kept only in the open tab, never on the server; treated\n  as untrusted, cut to a fixed length, and numbers are always fetched again with the tools)."
   },
   {
    "id": "README.md#17",
@@ -142,7 +142,7 @@
    "file": "README.md",
    "title": "Website (FastAPI) › AI assistant (`/asystent`)",
    "part": 2,
-   "text": "Test questions with answers computed from the data: `python -m kse_web.eval_questions` (12/12 on Haiku\nand on Sonnet; Haiku chosen, about $0.0007 per question)."
+   "text": "- **Limits:** 300 characters per question, 40 questions per visitor and 150 in total per day, an\n  estimated daily budget, and a prepaid Claude credit as the hard ceiling.\n\n- **No API key in the cloud:** the Cloud Run service signs in to the Claude API with Workload Identity\n  Federation (a short-lived Google identity token exchanged for a short-lived Anthropic token).\n\nTest questions with answers computed from the data: `python -m kse_web.eval_questions` (12/12 on Haiku\nand on Sonnet; Haiku chosen, about $0.0007 per question)."
   },
   {
    "id": "README.md#18",
