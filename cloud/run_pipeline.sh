@@ -8,6 +8,14 @@ set -eu
 
 KSE="/opt/venvs/kse/bin/python -m kse_forecast"
 
+# Optional "dbt": only rebuild the dbt tables (marts and monitoring) from the raw data already in
+# BigQuery, without a new forecast, e.g. after a dbt change:
+#   gcloud run jobs execute kse-daily-forecast --region europe-west1 --args=dbt --wait
+if [ "${1:-all}" = "dbt" ]; then
+  echo "== dbt build only"
+  cd /opt/dbt && exec /opt/venvs/dbt/bin/dbt build
+fi
+
 echo "== 1/4 update-data"
 $KSE update-data
 echo "== 2/4 forecast"

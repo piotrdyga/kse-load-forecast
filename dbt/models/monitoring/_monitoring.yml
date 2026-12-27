@@ -1,0 +1,33 @@
+version: 2
+
+# Model monitoring, see docs/monitoring.md. Thresholds are dbt vars in dbt_project.yml.
+models:
+  - name: mon_forecast_error_rolling
+    description: >
+      Rolling MAE and bias of our live forecast against PSE on the same hours (7 days and
+      mon_error_window_days), only complete days. error_status: insufficient_data / ok / watch /
+      alert.
+    columns:
+      - name: target_date
+        data_tests: [unique, not_null]
+      - name: error_status
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments: {values: ['insufficient_data', 'ok', 'watch', 'alert']}
+
+  - name: mon_input_drift_daily
+    description: >
+      Daily inputs (forecast temperature, load) against the same time of year in previous years,
+      as z-scores and their rolling mean, plus weather forecast accuracy and extrapolation.
+    columns:
+      - name: date_local
+        data_tests: [unique, not_null]
+
+  - name: mon_model_health
+    description: >
+      One row with the current status and a list of reasons that need attention. The test
+      tests/assert_model_health_ok.sql turns the important reasons into a WARN in `dbt build`.
+    columns:
+      - name: error_status
+        data_tests: [not_null]

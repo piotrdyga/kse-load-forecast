@@ -6,7 +6,9 @@ sources:
       Raw data loaded by `python -m kse_forecast load-bq` (full refresh, 1:1 copies of the
       local files plus `_loaded_at`).
     database: kse-load-forecast
-    schema: kse_raw
+    # A var only for tests on a copy (e.g. --vars '{raw_dataset: kse_montest_raw}');
+    # production always reads kse_raw.
+    schema: "{{ var('raw_dataset', 'kse_raw') }}"
     config:
       loaded_at_field: _loaded_at
       # dbt source freshness: warn when the raw layer was not reloaded for 2 days.

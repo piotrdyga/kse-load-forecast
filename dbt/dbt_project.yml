@@ -22,6 +22,27 @@ models:
     marts:
       +schema: marts
       +materialized: table
+    # Model monitoring (docs/monitoring.md): rolling errors against PSE and input drift.
+    monitoring:
+      +schema: monitoring
+      +materialized: table
+
+# Monitoring thresholds (docs/monitoring.md explains each one). The model itself is frozen; these
+# only say when it is worth looking at it. Reference: holdout 2026-09-01..12-25, MAE 408 MW
+# against 403 for PSE, bias +260 MW.
+vars:
+  mon_error_window_days: 28        # rolling window for MAE and bias
+  mon_error_min_days: 14           # fewer complete days in the window -> "insufficient_data"
+  mon_watch_mae_ratio: 1.10        # our MAE / PSE MAE on the same hours
+  mon_alert_mae_ratio: 1.25
+  mon_watch_abs_bias_mw: 300       # |mean error|; holdout average was +260
+  mon_alert_abs_bias_mw: 400
+  mon_drift_window_days: 14        # rolling mean of the daily z-scores
+  mon_drift_season_days: 15        # reference = +-15 days of the year in PREVIOUS years
+  mon_drift_min_ref_days: 20       # fewer reference days -> no drift verdict
+  mon_drift_abs_z: 1.5             # |rolling mean z| above this = input drift
+  mon_weather_fcst_mae_c: 1.0      # 14-day temperature forecast MAE; dev data 0.53, frost 0.9
+  mon_stale_forecast_days: 2       # no new forecast run for this many days -> warning
 
 seeds:
   kse:
