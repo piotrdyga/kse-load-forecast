@@ -1,0 +1,87 @@
+{% extends "base.html" %}
+{% block content %}
+{% if not forecast %}
+  <section class="card empty">
+    <h1>Prognoza jeszcze się liczy</h1>
+    <p>Nowa prognoza powstaje codziennie około 10:00. Zajrzyj za chwilę.</p>
+  </section>
+{% else %}
+  <section class="hero">
+    <p class="eyebrow">
+      {% if forecast.date > today %}Prognoza na jutro{% elif forecast.date == today %}Prognoza na dziś{% else %}Ostatnia prognoza{% endif %}
+    </p>
+    <h1>{{ forecast.date | pl_date(weekday=True) }}</h1>
+    <p class="lead">
+      Ile mocy będzie potrzebował Krajowy System Elektroenergetyczny w każdej godzinie doby.
+      Nasz model obok oficjalnej prognozy operatora sieci, PSE.
+    </p>
+  </section>
+
+  <section class="stats">
+    <div class="stat">
+      <span class="label">Szczyt (nasza prognoza)</span>
+      <span class="value">{{ forecast.peak_mw | mw }} <small>MW</small></span>
+      <span class="sub">o godz. {{ '%02d' % forecast.peak_hour }}:00</span>
+    </div>
+    <div class="stat">
+      <span class="label">Dolina nocna</span>
+      <span class="value">{{ forecast.min_mw | mw }} <small>MW</small></span>
+      <span class="sub">najniższa godzina doby</span>
+    </div>
+    <div class="stat">
+      <span class="label">Energia w całej dobie</span>
+      <span class="value">{{ forecast.energy_gwh | string | replace('.', ',') }} <small>GWh</small></span>
+      <span class="sub">suma 24 godzin</span>
+    </div>
+    <div class="stat">
+      <span class="label">Różnica do PSE</span>
+      {% if forecast.mean_diff_mw is not none %}
+        <span class="value">{{ '+' if forecast.mean_diff_mw > 0 }}{{ forecast.mean_diff_mw | mw }} <small>MW</small></span>
+        <span class="sub">średnio na godzinę ({{ 'wyżej' if forecast.mean_diff_mw > 0 else 'niżej' }} niż PSE)</span>
+      {% else %}
+        <span class="value">–</span>
+        <span class="sub">PSE publikuje prognozę ok. 9:00 dnia poprzedniego</span>
+      {% endif %}
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="card-head">
+      <h2>Zapotrzebowanie godzina po godzinie</h2>
+      <div class="legend">
+        <span class="key ours">nasz model</span>
+        <span class="key pse">PSE</span>
+        {% if forecast.series.actual | select | list %}<span class="key actual">rzeczywiste</span>{% endif %}
+      </div>
+    </div>
+    <div class="chart-box"><canvas id="forecastChart" aria-label="Wykres prognozy godzinowej"></canvas></div>
+    <script type="application/json" id="forecastData">{{ forecast.series | tojson }}</script>
+    <p class="note">
+      Godziny czasu polskiego, każda wartość to średnia moc w danej godzinie (MW).
+      Prognoza policzona {{ forecast.created_at }}.
+    </p>
+  </section>
+
+  <section class="card">
+    <h2>Tabela</h2>
+    <div class="table-scroll">
+      <table class="hours">
+        <thead><tr><th>Godzina</th><th>Nasz model [MW]</th><th>PSE [MW]</th><th>Różnica [MW]</th></tr></thead>
+        <tbody>
+        {% for h in range(forecast.series.hours | length) %}
+          {% set o = forecast.series.ours[h] %}{% set p = forecast.series.pse[h] %}
+          <tr>
+            <td>{{ forecast.series.hours[h] }}</td>
+            <td>{{ o | mw }}</td>
+            <td>{{ p | mw }}</td>
+            <td class="{{ 'pos' if p is not none and o > p else 'neg' if p is not none and o < p }}">
+              {% if p is not none %}{{ '+' if o > p }}{{ (o - p) | mw }}{% else %}–{% endif %}
+            </td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+{% endif %}
+{% endblock %}

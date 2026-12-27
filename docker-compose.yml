@@ -154,6 +154,23 @@ services:
       GOOGLE_APPLICATION_CREDENTIALS: /gcloud/adc.json
       GOOGLE_CLOUD_PROJECT: kse-load-forecast
 
+  # The website (FastAPI) on this PC, reading the BigQuery marts:
+  #   docker compose --profile web up --build web    ->  http://localhost:8000
+  # In Google Cloud the same image runs as a Cloud Run service (cloud/README.md).
+  web:
+    build: ./web
+    image: kse-web:latest
+    profiles: ["web"]
+    ports:
+      - "127.0.0.1:8000:8080"  # only this computer
+    volumes:
+      - ${APPDATA}/gcloud/application_default_credentials.json:/gcloud/adc.json:ro
+      # Templates and static files from the repo: page edits show without a rebuild.
+      - ./web/kse_web:/app/kse_web:ro
+    environment:
+      GOOGLE_APPLICATION_CREDENTIALS: /gcloud/adc.json
+      GOOGLE_CLOUD_PROJECT: kse-load-forecast
+
 volumes:
   airflow-db:
   airflow-logs:

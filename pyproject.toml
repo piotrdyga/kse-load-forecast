@@ -21,6 +21,8 @@ where = ["src"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# web/ holds the website package (kse_web), which is not part of the installed kse_forecast
+pythonpath = ["web"]
 addopts = "-q"
 
 [tool.ruff]

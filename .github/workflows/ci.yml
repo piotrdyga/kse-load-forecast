@@ -45,6 +45,8 @@ jobs:
           pip install torch==2.15.0 --index-url https://download.pytorch.org/whl/cpu
           pip install -r requirements.txt
           pip install -e .
+          # Website (web/): FastAPI and friends, so tests/test_web.py runs too.
+          pip install -r web/requirements.txt
 
       - name: Lint (ruff)
         run: ruff check .

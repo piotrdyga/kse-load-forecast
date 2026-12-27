@@ -1,0 +1,137 @@
+{% extends "base.html" %}
+{% block title %}Jak nam idzie · Prognoza KSE{% endblock %}
+{% block content %}
+<section class="hero">
+  <p class="eyebrow">Jak nam idzie</p>
+  <h1>Kto był bliżej prawdy: nasz model czy PSE?</h1>
+  <p class="lead">
+    Każdego dnia po fakcie porównujemy obie prognozy z rzeczywistym zapotrzebowaniem.
+    Miarą jest <strong>średni błąd bezwzględny (MAE)</strong>: o ile megawatów średnio na godzinę
+    prognoza minęła się z rzeczywistością. Mniej znaczy lepiej.
+  </p>
+</section>
+
+{% if res.n_days == 0 %}
+  <section class="card notice">
+    <h2>Codzienne prognozy dopiero ruszyły</h2>
+    <p>
+      Model prognozuje automatycznie od grudnia 2026, a doba liczy się dopiero wtedy, gdy PSE opublikuje
+      rzeczywiste zapotrzebowanie dla wszystkich jej godzin (następnego dnia).
+      {% if res.n_in_progress %}Na wynik czeka {{ res.n_in_progress }} {{ 'doba' if res.n_in_progress == 1 else 'doby' }}.{% endif %}
+      Pierwsze porównania pojawią się tu w ciągu kilku dni. Do tego czasu niżej jest wynik testu
+      na danych z ostatnich miesięcy, których model nie widział przy nauce.
+    </p>
+  </section>
+{% else %}
+  <section class="stats">
+    <div class="stat">
+      <span class="label">Porównane doby</span>
+      <span class="value">{{ res.n_days }}</span>
+      <span class="sub">{% if res.n_days < 30 %}na razie mało, wynik jeszcze niepewny{% else %}ostatnie dni{% endif %}</span>
+    </div>
+    <div class="stat">
+      <span class="label">Wygrane doby</span>
+      <span class="value"><span class="c-ours">{{ res.wins }}</span> : <span class="c-pse">{{ res.pse_wins }}</span></span>
+      <span class="sub">nasz model : PSE</span>
+    </div>
+    <div class="stat">
+      <span class="label">MAE naszego modelu</span>
+      <span class="value c-ours">{{ res.mae_ours | mw }} <small>MW</small></span>
+      <span class="sub">średnia z porównanych dób</span>
+    </div>
+    <div class="stat">
+      <span class="label">MAE PSE</span>
+      <span class="value c-pse">{{ res.mae_pse | mw }} <small>MW</small></span>
+      <span class="sub">te same doby</span>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="card-head">
+      <h2>Błąd dzień po dniu</h2>
+      <div class="legend"><span class="key ours">nasz model</span><span class="key pse">PSE</span></div>
+    </div>
+    <div class="chart-box"><canvas id="dailyChart" aria-label="Wykres dziennego MAE"></canvas></div>
+    <script type="application/json" id="dailyData">{{ res.days | tojson }}</script>
+  </section>
+
+  {% if res.last_day %}
+  <section class="card">
+    <div class="card-head">
+      <h2>Ostatnia rozliczona doba: {{ res.last_day.date | pl_date }}</h2>
+      <div class="legend">
+        <span class="key ours">nasz model</span><span class="key pse">PSE</span><span class="key actual">rzeczywiste</span>
+      </div>
+    </div>
+    <div class="chart-box"><canvas id="lastDayChart" aria-label="Prognozy a rzeczywistość"></canvas></div>
+    <script type="application/json" id="lastDayData">{{ res.last_day.series | tojson }}</script>
+  </section>
+  {% endif %}
+
+  <section class="card">
+    <h2>Szczegóły</h2>
+    <div class="table-scroll">
+      <table>
+        <thead>
+          <tr><th>Doba</th><th>MAE nasz [MW]</th><th>MAE PSE [MW]</th><th>Bias nasz [MW]</th><th>Bias PSE [MW]</th><th>Lepszy</th></tr>
+        </thead>
+        <tbody>
+        {% for d in res.days | reverse %}
+          <tr>
+            <td>{{ d.date | short_date }}</td>
+            <td>{{ d.mae_ours | mw }}</td>
+            <td>{{ d.mae_pse | mw }}</td>
+            <td>{{ d.bias_ours | mw }}</td>
+            <td>{{ d.bias_pse | mw }}</td>
+            <td>
+              {% if d.winner == 'ours' %}<span class="badge ours">nasz model</span>
+              {% elif d.winner == 'pse' %}<span class="badge pse">PSE</span>
+              {% else %}–{% endif %}
+            </td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <p class="note">Bias = rzeczywiste − prognoza: plus znaczy, że prognoza była za niska.</p>
+  </section>
+{% endif %}
+
+<section class="card">
+  <div class="card-head">
+    <h2>Test na danych odłożonych ({{ holdout.period }})</h2>
+    <div class="legend"><span class="key ours">nasz model</span><span class="key pse">PSE</span></div>
+  </div>
+  <p>
+    Zanim model zaczął prognozować codziennie, sprawdziliśmy go <strong>jeden raz</strong> na
+    {{ holdout.hours | mw }} godzinach, których nie widział przy wyborze i nauce.
+    Wynik: <strong class="c-ours">{{ holdout.mae_ours }} MW</strong> wobec
+    <strong class="c-pse">{{ holdout.mae_pse }} MW</strong> u PSE, czyli praktycznie remis.
+    Model był lepszy we wrześniu i w grudniu, wyraźnie gorszy w listopadzie.
+  </p>
+  <section class="stats inner">
+    <div class="stat">
+      <span class="label">MAE naszego modelu</span>
+      <span class="value c-ours">{{ holdout.mae_ours }} <small>MW</small></span>
+      <span class="sub">{{ holdout.hours | mw }} godzin testu</span>
+    </div>
+    <div class="stat">
+      <span class="label">MAE PSE</span>
+      <span class="value c-pse">{{ holdout.mae_pse }} <small>MW</small></span>
+      <span class="sub">te same godziny</span>
+    </div>
+    <div class="stat">
+      <span class="label">Wygrane doby</span>
+      <span class="value"><span class="c-ours">{{ holdout.wins }}</span> : <span class="c-pse">{{ holdout.pse_wins }}</span></span>
+      <span class="sub">nasz model : PSE, z {{ holdout.n_days }} dób</span>
+    </div>
+  </section>
+  <h3>Po miesiącach</h3>
+  <div class="chart-box short"><canvas id="holdoutChart" aria-label="Wynik testu po miesiącach"></canvas></div>
+  <script type="application/json" id="holdoutData">{{ holdout.months | tojson }}</script>
+  <h3>Dzień po dniu</h3>
+  <div class="chart-box short"><canvas id="holdoutDailyChart" aria-label="Dzienny błąd w teście"></canvas></div>
+  <script type="application/json" id="holdoutDailyData">{{ holdout.days | tojson }}</script>
+  <p class="note">Każdy punkt to średni błąd jednej doby. Najgorsze doby modelu to druga połowa listopada, kiedy wyraźnie zaniżał, oraz Wigilia.</p>
+</section>
+{% endblock %}

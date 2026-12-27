@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block title %}O projekcie · Prognoza KSE{% endblock %}
+{% block content %}
+<section class="hero">
+  <p class="eyebrow">O projekcie</p>
+  <h1>Jak powstaje ta prognoza</h1>
+  <p class="lead">
+    Projekt portfolio z inżynierii danych i uczenia maszynowego: od pobrania danych,
+    przez model, po codzienną automatyczną prognozę w chmurze i tę stronę.
+  </p>
+</section>
+
+<section class="steps">
+  <div class="step"><span class="n">1</span><h3>Dane</h3>
+    <p>Zapotrzebowanie i prognoza PSE co 15 minut z API PSE, prognozy pogody (ECMWF) dla 16 miast wojewódzkich z Open-Meteo, średnia ważona zużyciem prądu w województwach (GUS).</p></div>
+  <div class="step"><span class="n">2</span><h3>Model</h3>
+    <p>Średnia z dwóch sieci neuronowych (PyTorch) i XGBoost, każda uczona na 5 ziarnach losowości. Cechy: kalendarz i święta, zapotrzebowanie sprzed 2 dni i tygodnia, temperatura, nasłonecznienie.</p></div>
+  <div class="step"><span class="n">3</span><h3>Walidacja</h3>
+    <p>Walidacja krzyżowa w czasie (14 miesięcy, model uczony od nowa przed każdym), potem jeden końcowy test na odłożonych danych: 408 MW wobec 403 MW u PSE.</p></div>
+  <div class="step"><span class="n">4</span><h3>Automatyzacja</h3>
+    <p>Codziennie o 10:00 zadanie Cloud Run pobiera dane, liczy prognozę, ładuje ją do BigQuery, a dbt buduje i testuje tabele, z których czyta ta strona (FastAPI).</p></div>
+</section>
+
+<section class="card">
+  <h2>Uczciwie o wynikach</h2>
+  <ul>
+    <li>Model jest na poziomie PSE, nie lepszy w każdej sytuacji. W walidacji poza zimą był lepszy od PSE, w mrozy i święta wyraźnie gorszy.</li>
+    <li>Ma tendencję do zaniżania prognozy (na teście średnio o 260 MW), PSE do zawyżania.</li>
+    <li>Pogoda pochodzi z prognozy, nie z pomiarów: model wie tylko to, co byłoby wiadomo dzień wcześniej.</li>
+  </ul>
+  <p>Kod, notebooki z analizą i opis metodologii: <a href="{{ repo_url }}" rel="noopener">GitHub</a>.
+     Dane w formacie JSON: <a href="/docs">dokumentacja API</a>.</p>
+</section>
+{% endblock %}

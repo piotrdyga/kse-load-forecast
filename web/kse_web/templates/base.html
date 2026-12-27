@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Prognoza zapotrzebowania na prąd w Polsce{% endblock %}</title>
+  <meta name="description" content="Godzinowa prognoza zapotrzebowania na moc w KSE na jutro, porównana z prognozą PSE.">
+  <link rel="stylesheet" href="/static/style.css">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⚡</text></svg>">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.6.4/dist/chart.umd.min.js"
+          integrity="sha384-QNblkbyxBIEDBeWMlGbRmPym07awAt0w3j/IL6gBfgQ85NJYarUUYonyyUpT8zPS"
+          crossorigin="anonymous" defer></script>
+  <script src="/static/charts.js" defer></script>
+</head>
+<body>
+  <header class="top">
+    <div class="wrap top-inner">
+      <a class="brand" href="/">
+        <span class="bolt">⚡</span>
+        <span>
+          <strong>Prognoza KSE</strong>
+          <small>zapotrzebowanie na moc w Polsce</small>
+        </span>
+      </a>
+      <nav>
+        <a href="/" class="{{ 'on' if active == 'forecast' }}">Prognoza na jutro</a>
+        <a href="/wyniki" class="{{ 'on' if active == 'results' }}">Jak nam idzie</a>
+        <a href="/o-projekcie" class="{{ 'on' if active == 'about' }}">O projekcie</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    {% block content %}{% endblock %}
+  </main>
+
+  <footer class="wrap foot">
+    <p>
+      Dane: <a href="https://raporty.pse.pl/" rel="noopener">PSE</a> (zapotrzebowanie i prognoza PSE),
+      <a href="https://open-meteo.com/" rel="noopener">Open-Meteo</a> (prognozy pogody, CC BY 4.0).
+      Projekt portfolio, nie jest powiązany z PSE.
+      Kod: <a href="{{ repo_url }}" rel="noopener">GitHub</a> · API: <a href="/docs">/docs</a>
+    </p>
+  </footer>
+</body>
+</html>
