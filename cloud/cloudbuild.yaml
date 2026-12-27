@@ -1,0 +1,19 @@
+# Cloud Build: builds cloud/Dockerfile from the repo root and pushes it to Artifact Registry.
+#   gcloud builds submit --config cloud/cloudbuild.yaml --region europe-west1
+# DOCKER_BUILDKIT=1 makes docker read cloud/Dockerfile.dockerignore (the root .dockerignore
+# excludes dbt/, which this image needs).
+steps:
+  - name: gcr.io/cloud-builders/docker
+    env: ["DOCKER_BUILDKIT=1"]
+    args:
+      - build
+      - -f
+      - cloud/Dockerfile
+      - -t
+      - europe-west1-docker.pkg.dev/$PROJECT_ID/kse/pipeline:latest
+      - .
+images:
+  - europe-west1-docker.pkg.dev/$PROJECT_ID/kse/pipeline:latest
+timeout: 1800s
+options:
+  logging: CLOUD_LOGGING_ONLY

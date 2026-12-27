@@ -54,7 +54,10 @@ with DAG(
     start_date=pendulum.datetime(2026, 12, 27, tz="Europe/Warsaw"),  # cron in Polish time (DST-aware)
     catchup=False,
     max_active_runs=1,  # never two runs writing the same files at once
-    is_paused_upon_creation=False,  # active right after "docker compose up"
+    # Paused on creation: since 2026-12-27 the same pipeline runs daily in Google Cloud Run
+    # (cloud/README.md), and two producers would overwrite each other's forecasts in BigQuery.
+    # Unpause it in the UI only if the cloud job is switched off.
+    is_paused_upon_creation=True,
     default_args=default_args,
     tags=["kse"],
 ) as dag:

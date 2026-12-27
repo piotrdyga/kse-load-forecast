@@ -1,0 +1,18 @@
+# Ignore file used only for cloud/Dockerfile (BuildKit reads <Dockerfile>.dockerignore first).
+# Unlike the root .dockerignore, the dbt project is needed here.
+.git
+.github
+.venv
+.pytest_cache
+.ruff_cache
+**/__pycache__
+*.egg-info
+data
+notebooks
+tests
+airflow
+CLAUDE.md
+CLAUDE.local.md
+dbt/target
+dbt/logs
+dbt/.user.yml

@@ -227,3 +227,22 @@ The Airflow image keeps the forecast package and dbt in two separate virtual env
 Airflow never needs access to the Docker socket. Google credentials (gcloud application default
 credentials) are mounted read-only at run time and never stored in an image or in the repository.
 One-off runs without Airflow: `docker compose run --rm forecast` and `docker compose run --rm dbt build`.
+
+## Daily pipeline in Google Cloud (Cloud Run)
+
+Since 2026-12-27 the same four steps run every day in Google Cloud, so forecasts are made even
+when the PC is off (the Airflow DAG is kept, paused, as the local alternative):
+
+- **Cloud Scheduler** starts a **Cloud Run job** at 10:00 Europe/Warsaw; the job runs
+  `cloud/run_pipeline.sh` in the image from `cloud/Dockerfile` (built by Cloud Build) and retries the
+  whole pipeline up to twice. A run takes about 4 minutes.
+- The `data/` folder lives in a private **Cloud Storage** bucket mounted at `/app/data`, so the code is
+  the same as on the PC and the history of forecasts is kept.
+- Dedicated **service accounts** with only the permissions they need and **no key files**.
+- **Cost guard:** a budget for the whole billing account (50 PLN a month, cost before free credits)
+  e-mails at 10 and 50 PLN, and at 50 PLN a small function (`cloud/billing_cutoff`) unlinks every
+  project from billing, following Google's
+  [guide](https://docs.cloud.google.com/billing/docs/how-to/disable-billing-with-notifications).
+  Expected cost: about 1 PLN a month, almost all of it image storage.
+
+Details and the one-off setup: [cloud/README.md](cloud/README.md).
