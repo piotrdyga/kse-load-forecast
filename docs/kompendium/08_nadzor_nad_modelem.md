@@ -121,9 +121,9 @@ jest wpisany i potwierdzony tylko w konsoli Google, nigdy w repozytorium. Dziś 
 Google zapowiada opłaty najwcześniej od 1.09.2027 (ok. 0,35 USD miesięcznie za regułę z 25 h, reguły
 na logach bez opłat za punkty).
 
-**Dashboard** w Looker Studio (darmowy) czyta dwie małe tabele: `mon_dashboard_daily` (jeden wiersz
-na dzień: błąd nasz i PSE, bias, okno 28 dni, status, dryf) i `mon_model_health`. Układ:
-`docs/dashboard.md`.
+**Panel analityka** to zakładka „Panel” naszej strony (`/nadzor`, wejście na hasło): stan modelu z powodami, błąd
+z 28 dni nasz i PSE na żywo i w teście końcowym (wyraźnie oznaczonym), przesunięcie prognozy z
+progami, dryf danych z ostatniego roku i tabela ostatnich 14 dni. Opis: `docs/dashboard.md`.
 
 ## Pojęcia z tego rozdziału
 

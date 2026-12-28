@@ -1,0 +1,126 @@
+{% extends "base.html" %}
+{% block title %}Nadzór nad modelem · Prognoza KSE{% endblock %}
+{% block head %}<meta name="robots" content="noindex">{% endblock %}
+{% block hero %}
+<section class="hero wrap">
+  <p class="eyebrow">Panel analityka</p>
+  <h1>Nadzór nad modelem</h1>
+  <p class="lead">Czy model myli się bardziej niż PSE i czy dane wejściowe nie odbiegają od normy.
+    Oceny liczy się z ostatnich 28 dni. <a href="/nadzor/wyloguj">Wyloguj</a></p>
+</section>
+{% endblock %}
+{% block content %}
+{% set h = p.health %}
+{% if h %}
+<section class="card status-card status-{{ h.css }}">
+  <div class="status-head">
+    <span class="status-dot"></span>
+    <div>
+      <span class="label">Stan modelu{% if h.error_as_of %} · na {{ h.error_as_of | short_date }}{% endif %}</span>
+      <strong class="status-word">{{ h.label }}</strong>
+    </div>
+  </div>
+  {% if h.reasons %}
+    <ul class="reasons">{% for r in h.reasons %}<li>{{ r }}</li>{% endfor %}</ul>
+  {% elif h.status == 'insufficient_data' %}
+    <p class="muted">Ocena wymaga co najmniej 14 rozliczonych dni na żywo (jest {{ h.n_days }}).</p>
+  {% else %}
+    <p class="muted">Nic nie wymaga uwagi.</p>
+  {% endif %}
+</section>
+
+<section class="stats">
+  <div class="stat">
+    <span class="label">Błąd z 28 dni</span>
+    <span class="value"><span class="c-ours">{{ h.mae_w | mw }}</span> <small>MW</small></span>
+    <span class="sub">PSE: <span class="c-pse">{{ h.pse_w | mw }} MW</span>{% if h.ratio %} · {{ h.ratio | dec(2) }}× PSE{% endif %}</span>
+  </div>
+  <div class="stat">
+    <span class="label">Za nisko (+) / za wysoko (−)</span>
+    <span class="value">{{ '+' if h.bias_w and h.bias_w > 0 }}{{ h.bias_w | mw }} <small>MW</small></span>
+    <span class="sub">alarm powyżej ±{{ p.rules.alert_bias_mw }} MW</span>
+  </div>
+  <div class="stat">
+    <span class="label">Dryf temperatury / zapotrz.</span>
+    <span class="value">{{ h.temp_z | dec(1, sign=True) }} <small>/</small> {{ h.load_z | dec(1, sign=True) }}</span>
+    <span class="sub">odchylenia od normy, próg ±{{ p.rules.drift_abs_z | dec(1) }}</span>
+  </div>
+  <div class="stat">
+    <span class="label">Ostatnia prognoza</span>
+    <span class="value">{{ h.last_target_date | day_month }}</span>
+    <span class="sub">{% if h.days_since_last_run %}{{ h.days_since_last_run }} dni bez nowej prognozy{% else %}policzona dziś{% endif %}</span>
+  </div>
+</section>
+{% endif %}
+
+<section class="card">
+  <div class="card-head">
+    <h2>Na żywo: błąd z 28 dni</h2>
+    <div class="legend"><span class="key ours">nasz model</span><span class="key pse">PSE</span></div>
+  </div>
+  {% if p.live | length < p.rules.min_days %}
+    <p class="muted">Na razie {{ p.live | length }} {{ 'rozliczony dzień' if p.live | length == 1 else 'rozliczonych dni' }}. Linie wypełnią się w ciągu kilku tygodni; do tego czasu niżej jest test końcowy.</p>
+  {% endif %}
+  <div class="status-strip" data-src="liveData"></div>
+  <div class="chart-box"><canvas id="liveErrorChart" aria-label="Błąd z 28 dni na żywo"></canvas></div>
+  <script type="application/json" id="liveData">{{ p.live | tojson }}</script>
+</section>
+
+<section class="card">
+  <div class="card-head">
+    <h2>Test końcowy: błąd z 28 dni</h2>
+    <div class="legend"><span class="key ours">nasz model</span><span class="key pse">PSE</span></div>
+  </div>
+  <p class="muted">{{ p.test_period }}, dane, których model nie widział. To nie są wyniki na żywo: model był wtedy uczony raz, a nie codziennie.</p>
+  <div class="status-strip" data-src="testData"></div>
+  <div class="chart-box"><canvas id="testErrorChart" aria-label="Błąd z 28 dni w teście końcowym"></canvas></div>
+  <script type="application/json" id="testData">{{ p.test | tojson }}</script>
+</section>
+
+<section class="card">
+  <div class="card-head">
+    <h2>Za nisko / za wysoko, średnia z 28 dni</h2>
+    <div class="legend"><span class="key ours">na żywo</span><span class="key muted-key">test końcowy</span></div>
+  </div>
+  <p class="muted">Plus: prognoza za niska. Linie przerywane: progi obserwacji (±{{ p.rules.watch_bias_mw }}) i alarmu (±{{ p.rules.alert_bias_mw }} MW).</p>
+  <div class="chart-box"><canvas id="biasChart" aria-label="Średnie przesunięcie prognozy"></canvas></div>
+</section>
+
+<section class="card">
+  <div class="card-head">
+    <h2>Dryf danych wejściowych (ostatni rok)</h2>
+    <div class="legend"><span class="key ours">temperatura</span><span class="key pse">zapotrzebowanie</span></div>
+  </div>
+  <p class="muted">O ile odchyleń standardowych średnia z 14 dni odbiega od tej samej pory roku w poprzednich latach. Próg ±{{ p.rules.drift_abs_z | dec(1) }}. Przerwy: za mało lat do porównania.</p>
+  <div class="chart-box"><canvas id="driftChart" aria-label="Dryf temperatury i zapotrzebowania"></canvas></div>
+  <script type="application/json" id="driftData">{{ p.drift | tojson }}</script>
+  <script type="application/json" id="rulesData">{{ p.rules | tojson }}</script>
+  <script type="application/json" id="statusLabels">{{ p.status_labels | tojson }}</script>
+</section>
+
+<section class="card">
+  <h2>Ostatnie dni na żywo</h2>
+  {% if p.live_recent %}
+  <div class="table-scroll">
+    <table>
+      <thead>
+        <tr><th rowspan="2">Doba</th><th colspan="2" class="group">Błąd dnia [MW]</th><th colspan="2" class="group">Za nisko (+) / za wysoko (−) [MW]</th><th rowspan="2">Ocena z 28 dni</th></tr>
+        <tr><th>nasz</th><th>PSE</th><th>nasz</th><th>PSE</th></tr>
+      </thead>
+      <tbody>
+      {% for d in p.live_recent | reverse %}
+        <tr>
+          <td>{{ d.date | short_date }}</td>
+          <td class="c-ours">{{ d.mae | mw }}</td><td class="c-pse">{{ d.pse | mw }}</td>
+          <td>{{ '+' if d.bias and d.bias > 0 }}{{ d.bias | mw }}</td><td>{{ '+' if d.pse_bias and d.pse_bias > 0 }}{{ d.pse_bias | mw }}</td>
+          <td><span class="pill status-{{ {'ok': 'ok', 'watch': 'watch', 'alert': 'alert'}.get(d.status, 'none') }}">{{ p.status_labels.get(d.status, d.status) }}</span></td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+    <p class="muted">Brak rozliczonych dni.</p>
+  {% endif %}
+</section>
+{% endblock %}

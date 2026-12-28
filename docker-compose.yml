@@ -209,6 +209,10 @@ services:
     env_file:
       - path: ./web/.env.assistant
         required: false
+      # Password of the analyst panel /nadzor (KSE_PANEL_PASSWORD=...), git-ignored; without it
+      # the panel stays closed. In Cloud Run the same variable is set on the service.
+      - path: ./web/.env.panel
+        required: false
 
 volumes:
   airflow-db:

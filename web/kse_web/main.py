@@ -8,15 +8,16 @@ dbt (see data.py). Run locally: docker compose --profile web up web  ->  http://
 import logging
 from datetime import date, datetime
 from pathlib import Path
+from urllib.parse import parse_qs
 from zoneinfo import ZoneInfo
 
 from fastapi import FastAPI, Request
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel, Field
 
-from kse_web import assistant, data, limits, tools
+from kse_web import assistant, data, limits, panel, panel_auth, tools
 
 logging.basicConfig(level=logging.INFO)
 
@@ -36,6 +37,8 @@ MAX_QUESTION_CHARS = 300
 helper = assistant.Assistant(tools.Toolbox(lambda: cache.get()), client=assistant.make_client())
 assistant.startup_alert_if_off(helper.client)
 limiter = limits.Limiter()
+panel_cache = tools.QueryCache(panel.QUERIES)  # only fetched when someone opens /nadzor
+panel_guard = panel_auth.Guard()
 
 MONTHS = ["stycznia", "lutego", "marca", "kwietnia", "maja", "czerwca", "lipca", "sierpnia",
           "września", "października", "listopada", "grudnia"]
@@ -63,7 +66,15 @@ def today_warsaw() -> str:
     return datetime.now(ZoneInfo("Europe/Warsaw")).date().isoformat()
 
 
+def dec(value, digits: int = 1, sign: bool = False) -> str:
+    """1.5 -> '1,5' (Polish decimal comma), None -> '–'."""
+    if value is None:
+        return "–"
+    return f"{value:{'+' if sign else ''}.{digits}f}".replace(".", ",").replace("-", "−")
+
+
 templates.env.filters["pl_date"] = pl_date
+templates.env.filters["dec"] = dec
 templates.env.filters["mw"] = mw
 templates.env.filters["short_date"] = lambda d: date.fromisoformat(d).strftime("%d.%m.%Y")
 templates.env.filters["day_month"] = lambda d: date.fromisoformat(d).strftime("%d.%m")
@@ -93,6 +104,55 @@ def results_page(request: Request):
 @app.get("/o-projekcie", response_class=HTMLResponse, include_in_schema=False)
 def about_page(request: Request):
     return _page(request, "about.html", active="about")
+
+
+def _private(response):
+    """The panel is never cached (not by the browser, not by Google's front end) nor indexed."""
+    response.headers["Cache-Control"] = "private, no-store"
+    response.headers["X-Robots-Tag"] = "noindex"
+    return response
+
+
+def _login_page(request: Request, error: str | None = None, status_code: int = 200):
+    response = _page(request, "login.html", active="monitoring", error=error,
+                     enabled=panel_auth.password() is not None)
+    response.status_code = status_code
+    return _private(response)
+
+
+@app.get("/nadzor", response_class=HTMLResponse, include_in_schema=False)
+def monitoring_page(request: Request):
+    """Analyst panel ("Panel" in the menu), read-only, behind a simple password (panel_auth.py)."""
+    if not panel_auth.is_logged_in(request.cookies.get(panel_auth.COOKIE)):
+        return _login_page(request)
+    p = panel.build(panel_cache.get("dashboard"), panel_cache.get("drift"), panel_cache.get("health"))
+    return _private(_page(request, "monitoring.html", active="monitoring", p=p))
+
+
+@app.post("/nadzor", response_class=HTMLResponse, include_in_schema=False)
+async def monitoring_login(request: Request):
+    ip = limits.client_ip(request.headers, request.client.host if request.client else "?")
+    if panel_auth.password() is None:
+        return _login_page(request, status_code=403)
+    if panel_guard.blocked(ip):
+        return _login_page(request, "Za dużo prób. Spróbuj ponownie za kwadrans.", 429)
+    body = (await request.body())[:1000].decode("utf-8", "replace")
+    given = parse_qs(body).get("haslo", [""])[0]
+    token = panel_guard.check(ip, given)
+    if token is None:
+        return _login_page(request, "Złe hasło.", 401)
+    response = RedirectResponse("/nadzor", status_code=303)
+    secure = request.headers.get("x-forwarded-proto", request.url.scheme) == "https"
+    response.set_cookie(panel_auth.COOKIE, token, max_age=panel_auth.COOKIE_MAX_AGE, path="/nadzor",
+                        httponly=True, samesite="strict", secure=secure)
+    return _private(response)
+
+
+@app.get("/nadzor/wyloguj", include_in_schema=False)
+def monitoring_logout():
+    response = RedirectResponse("/", status_code=303)
+    response.delete_cookie(panel_auth.COOKIE, path="/nadzor")
+    return _private(response)
 
 
 @app.get("/asystent", response_class=HTMLResponse, include_in_schema=False)

@@ -62,3 +62,6 @@ tbody tr:hover { background: rgba(56,189,248,.08); }
 /* Footer */
 .foot { background: #070d1a; border-top: 1px solid var(--line); color: #8fa1bb; }
 .foot a { color: #7dd3fc; }
+
+/* Monitoring panel */
+:root { --st-ok: #4ade80; --st-watch: #fbbf24; --st-alert: #f87171; --st-none: #8396b2; }

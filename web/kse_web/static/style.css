@@ -217,3 +217,27 @@ thead tr + tr th:first-child { text-align: right; }
 .hero-links { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
 .link-btn { display: inline-block; border: 1px solid var(--ours); color: var(--ours); border-radius: 999px; padding: 9px 18px; font-weight: 600; text-decoration: none; }
 .link-btn:hover { background: var(--ours); color: #fff; }
+
+/* Monitoring panel (/nadzor) */
+:root { --st-ok: #1a7f4b; --st-watch: #b7791f; --st-alert: #b42318; --st-none: #7a8699; }
+.muted { color: var(--muted); font-size: 14px; margin: 4px 0 10px; }
+.status-card { border-left: 6px solid var(--st); --st: var(--st-none); }
+.status-ok { --st: var(--st-ok); } .status-watch { --st: var(--st-watch); }
+.status-alert { --st: var(--st-alert); } .status-none { --st: var(--st-none); }
+.status-head { display: flex; align-items: center; gap: 14px; }
+.status-head .label { display: block; font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; font-weight: 600; }
+.status-word { font-size: 30px; font-weight: 750; letter-spacing: -.02em; color: var(--st); }
+.status-dot { width: 16px; height: 16px; border-radius: 50%; background: var(--st); box-shadow: 0 0 0 6px color-mix(in srgb, var(--st) 22%, transparent); flex: none; }
+.reasons { margin: 12px 0 0; padding-left: 20px; }
+.reasons li { margin: 4px 0; }
+.status-strip { display: flex; gap: 1px; height: 12px; border-radius: 6px; overflow: hidden; margin: 6px 0 12px; }
+.status-strip:empty { display: none; }
+.status-strip span { flex: 1; background: var(--st); min-width: 1px; }
+.pill { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 13px; font-weight: 600; color: var(--st); background: color-mix(in srgb, var(--st) 15%, transparent); }
+.key.muted-key::before { background: var(--st-none); }
+.login-card { max-width: 440px; }
+.login-form { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 8px; }
+.login-form label { width: 100%; font-size: 13px; color: var(--muted); font-weight: 600; }
+.login-form input { flex: 1; min-width: 180px; font: inherit; padding: 10px 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); }
+.login-form button { cursor: pointer; background: transparent; font: inherit; }
+.login-error { color: var(--bad); font-weight: 600; margin: 12px 0 0; }

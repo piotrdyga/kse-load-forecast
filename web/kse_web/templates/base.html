@@ -6,15 +6,16 @@
   <title>{% block title %}Prognoza zapotrzebowania na prąd w Polsce{% endblock %}</title>
   <meta name="description" content="Godzinowa prognoza zapotrzebowania na moc w KSE na jutro, porównana z prognozą PSE.">
   <link rel="preload" href="/static/fonts/plus-jakarta-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/static/style.css?v=13">
-  <link rel="stylesheet" href="/static/theme-dark.css?v=2">
+  <link rel="stylesheet" href="/static/style.css?v=14">
+  <link rel="stylesheet" href="/static/theme-dark.css?v=3">
+  {% block head %}{% endblock %}
   <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
   <meta name="theme-color" content="#070d1a">
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.6.4/dist/chart.umd.min.js"
           integrity="sha384-QNblkbyxBIEDBeWMlGbRmPym07awAt0w3j/IL6gBfgQ85NJYarUUYonyyUpT8zPS"
           crossorigin="anonymous" defer></script>
-  <script src="/static/charts.js?v=3" defer></script>
+  <script src="/static/charts.js?v=4" defer></script>
 </head>
 <body>
   <div class="masthead">
@@ -32,6 +33,7 @@
         <a href="/wyniki" class="{{ 'on' if active == 'results' }}">Jak nam idzie</a>
         <a href="/asystent" class="{{ 'on' if active == 'assistant' }}">Asystent AI</a>
         <a href="/o-projekcie" class="{{ 'on' if active == 'about' }}">O projekcie</a>
+        <a href="/nadzor" class="{{ 'on' if active == 'monitoring' }}">Panel</a>
       </nav>
     </div>
   </header>

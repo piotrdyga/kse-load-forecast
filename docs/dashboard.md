@@ -1,43 +1,32 @@
-# Monitoring dashboard (Looker Studio)
+# Monitoring panel (/nadzor)
 
-A free Looker Studio report on two small tables in BigQuery (dataset `kse_monitoring`, built by
-dbt every day): `mon_dashboard_daily` (one row per forecast day) and `mon_model_health` (one
-row, the current status). What the columns mean: `docs/monitoring.md`.
+A page of the website for the analyst: `https://<site>/nadzor`, the tab "Panel" in the menu. It is
+marked `noindex`, read-only, and behind a simple password (`web/kse_web/panel_auth.py`): the password is
+only the environment variable `KSE_PANEL_PASSWORD` (Cloud Run service variable; locally the
+git-ignored `web/.env.panel`), never in the repository. Without it the panel stays closed. A correct
+password sets an HttpOnly, SameSite=Strict cookie for 30 days (an HMAC keyed by the password, so a
+new password logs everyone out); wrong attempts are limited to 5 per address per 15 minutes and 30
+per hour in total. Pages of the panel are sent with `Cache-Control: private, no-store`. (A Looker Studio report was the first idea; a page of our own fits the site's look, needs
+no extra account and is versioned with the code.)
 
-## Layout (one page, top to bottom)
+What it shows, top to bottom:
 
-1. **Status now** (table on `mon_model_health`, no header row): `error_status`,
-   `mae_window_mw`, `pse_mae_window_mw`, `mae_ratio_to_pse`, `bias_window_mw`,
-   `days_since_last_run`, `reasons`. Conditional formatting on `error_status`: green `ok`,
-   amber `watch`, red `alert`, grey `insufficient_data`.
-2. **Errors, ours and PSE's** (time series on `mon_dashboard_daily`, dimension `target_date`):
-   `mae_window_mw` and `pse_mae_window_mw` (the 28-day window that decides the status), thin
-   `mae_mw` and `pse_mae_mw` (single days, noisy) as a second chart or hidden by default.
-3. **Bias** (time series): `bias_mw` and `pse_bias_mw`, reference lines at +400 and -400 MW
-   (the alert threshold). Plus means the forecast is too low.
-4. **Drift** (time series): `temp_z_rolling` and `load_z_rolling`, reference lines at +1.5 and
-   -1.5 (drift threshold).
-5. **Last 14 days** (table): `target_date`, `mae_mw`, `pse_mae_mw`, `bias_mw`, `error_status`,
-   sorted by `target_date` descending.
+1. **Model status** from `kse_monitoring.mon_model_health`: ok / watch / alert / not enough data,
+   with the reasons in plain Polish.
+2. **Tiles:** 28-day MAE ours and PSE's (and the ratio), 28-day bias, drift of temperature and
+   load (z-scores), date of the last forecast.
+3. **Live: 28-day error** (`mon_dashboard_daily`): rolling MAE ours and PSE's (bold), single days
+   (thin), and a coloured strip with the status of every day.
+4. **Final test: 28-day error** (1.09–25.12.2026, `holdout_daily.json`), clearly labelled as a test,
+   not live results: the same 28-day rules computed in `web/kse_web/panel.py` from the daily
+   results (weighted by hours). Thresholds in `panel.RULES` must equal the dbt vars `mon_*`
+   (`tests/test_panel.py` checks it).
+5. **Bias** (28-day mean), live and test on one axis, with the watch (±300) and alert (±400 MW)
+   lines.
+6. **Input drift** over the last year (`mon_input_drift_daily`), threshold ±1.5. Days without
+   enough reference years stay empty (a gap, never 0).
+7. **Table** of the last 14 live days.
 
-Date range control at the top, default "last 90 days".
-
-## Steps (once, in the browser, on the project owner's Google account)
-
-1. Open https://lookerstudio.google.com, **Create > Report**.
-2. Connector **BigQuery** > **My projects** > `kse-load-forecast` > `kse_monitoring` >
-   `mon_dashboard_daily` > **Add**. Confirm **Add to report**.
-3. **Resource > Manage added data sources > Add a data source**, the same way
-   `mon_model_health`.
-4. Build the charts as above (**Insert > Time series chart / Table**, fields on the right).
-5. Rename the report, e.g. "KSE: nadzór nad modelem".
-
-## Cost and access
-
-- Both tables are a few kB, a refresh scans almost nothing against the 1 TB of free BigQuery
-  queries per month, and Looker Studio caches results (12 h by default). No paid feature is used.
-- The report is **private** by default. A data source uses the **owner's credentials**, so a
-  viewer of a shared report sees only the fields of these two tables in the charts and cannot
-  query anything else in BigQuery. Sharing ("anyone with the link can view") only on the
-  owner's decision; then also switch off **File > Report settings > Allow viewers to download
-  data** if not needed (it is only numbers that the website shows anyway).
+Cost: three small queries, cached for 10 minutes in the page (`tools.QueryCache`), and only when
+someone opens `/nadzor`. The website account `kse-web` already reads `kse_monitoring` (dataset
+READER, given for the assistant).

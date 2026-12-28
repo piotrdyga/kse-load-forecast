@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}Nadzór nad modelem · Prognoza KSE{% endblock %}
+{% block head %}<meta name="robots" content="noindex">{% endblock %}
+{% block hero %}
+<section class="hero wrap">
+  <p class="eyebrow">Panel analityka</p>
+  <h1>Nadzór nad modelem</h1>
+</section>
+{% endblock %}
+{% block content %}
+<section class="card login-card">
+  {% if enabled %}
+  <h2>Wejście do panelu</h2>
+  <form method="post" action="/nadzor" class="login-form">
+    <label for="haslo">Hasło</label>
+    <input id="haslo" name="haslo" type="password" autocomplete="current-password" required autofocus maxlength="200">
+    <button type="submit" class="link-btn">Wejdź</button>
+  </form>
+  {% if error %}<p class="login-error" role="alert">{{ error }}</p>{% endif %}
+  {% else %}
+  <h2>Panel jest wyłączony</h2>
+  <p class="muted">Hasło nie jest ustawione na serwerze, więc panel pozostaje zamknięty.</p>
+  {% endif %}
+</section>
+{% endblock %}

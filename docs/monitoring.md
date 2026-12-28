@@ -169,13 +169,12 @@ changed less than a minute before the entry may still use its old version). The 
 checked with a temporary copy with a 30-minute window: it fired when the data stopped, then the
 copy was deleted.
 
-## 6. Dashboard (Looker Studio)
+## 6. Monitoring panel (/nadzor)
 
-`mon_dashboard_daily` (dbt, `kse_monitoring`): one row per forecast day with the day's MAE and bias
-of ours and PSE's, the 28-day window behind `error_status`, and the drift z-scores. Together with
-the one-row `mon_model_health` it is all the dashboard needs. Both tables are a few kB, so a
-refresh costs nothing against the 1 TB of free BigQuery queries a month (Looker Studio also
-caches results for 12 h). Layout and steps: `docs/dashboard.md`.
+A page of the website for the analyst (`docs/dashboard.md`): status and reasons, 28-day error
+ours and PSE's live and in the final test, bias with the thresholds, input drift and the last 14
+days. It reads `mon_dashboard_daily` (one row per forecast day, built by dbt), `mon_model_health`
+and `mon_input_drift_daily`, a few kB per query, cached for 10 minutes.
 
 ## Possible next steps
 

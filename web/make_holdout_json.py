@@ -19,13 +19,19 @@ df = pd.read_parquet(SRC)
 df["date"] = df.index.tz_convert("Europe/Warsaw").date
 df["err_ours"] = (df["y_true"] - df["ensemble"]).abs()
 df["err_pse"] = (df["y_true"] - df["pse"]).abs()
-daily = df.groupby("date")[["err_ours", "err_pse"]].mean().round(0)
+# bias = actual - forecast (plus: forecast too low), for the monitoring panel (/nadzor)
+df["bias_ours"] = df["y_true"] - df["ensemble"]
+df["bias_pse"] = df["y_true"] - df["pse"]
+cols = ["err_ours", "err_pse", "bias_ours", "bias_pse"]
+daily = df.groupby("date")[cols].mean().round(0)
+daily["hours"] = df.groupby("date").size()
 
 out = {
     "mae_ours": round(df["err_ours"].mean()),
     "mae_pse": round(df["err_pse"].mean()),
     "days": [
-        {"date": d.isoformat(), "ours": int(r.err_ours), "pse": int(r.err_pse)}
+        {"date": d.isoformat(), "ours": int(r.err_ours), "pse": int(r.err_pse),
+         "bias_ours": int(r.bias_ours), "bias_pse": int(r.bias_pse), "hours": int(r.hours)}
         for d, r in daily.iterrows()
     ],
 }

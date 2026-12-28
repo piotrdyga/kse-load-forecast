@@ -179,4 +179,132 @@
       },
     });
   }
+
+  // --- Monitoring panel (/nadzor) ---------------------------------------------------------
+  // Horizontal threshold lines: options.plugins.refLines = [{ y, color }].
+  Chart.register({
+    id: "refLines",
+    afterDraw(chart, _args, opts) {
+      const lines = (opts && opts.lines) || [];
+      const { ctx, chartArea, scales } = chart;
+      ctx.save();
+      for (const l of lines) {
+        const y = scales.y.getPixelForValue(l.y);
+        if (y < chartArea.top || y > chartArea.bottom) continue;
+        ctx.strokeStyle = l.color;
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([6, 5]);
+        ctx.beginPath();
+        ctx.moveTo(chartArea.left, y);
+        ctx.lineTo(chartArea.right, y);
+        ctx.stroke();
+      }
+      ctx.restore();
+    },
+  });
+  const ST = { ok: v("--st-ok"), watch: v("--st-watch"), alert: v("--st-alert"), none: v("--st-none") };
+  const stKey = (s) => (s === "ok" || s === "watch" || s === "alert" ? s : "none");
+  const dayLabel = (d) => d.slice(8, 10) + "." + d.slice(5, 7);
+  const labels = read("statusLabels") || {};
+  const rules = read("rulesData");
+  const fmt2 = new Intl.NumberFormat("pl-PL", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+  // Coloured strip: one cell per day, coloured by the 28-day status.
+  document.querySelectorAll(".status-strip[data-src]").forEach((el) => {
+    const rows = read(el.dataset.src) || [];
+    for (const r of rows) {
+      const cell = document.createElement("span");
+      cell.style.setProperty("--st", ST[stKey(r.status)]);
+      cell.title = `${dayLabel(r.date)}: ${labels[r.status] || r.status}`;
+      el.appendChild(cell);
+    }
+  });
+
+  const pline = (label, values, color, opts) => ({ label, data: values, borderColor: color,
+    backgroundColor: color, borderWidth: 2.6, tension: 0.3, spanGaps: false, borderCapStyle: "round",
+    ...point(color), pointHoverRadius: 5, ...opts });
+
+  function errorChart(id, rows) {
+    const el = document.getElementById(id);
+    if (!el || !rows) return;
+    // With only a few days a line has nothing to join: show the points themselves.
+    const few = rows.length < 10 ? { pointRadius: 4, pointBackgroundColor: undefined } : {};
+    new Chart(el, {
+      type: "line",
+      data: {
+        labels: rows.map((r) => dayLabel(r.date)),
+        datasets: [
+          pline("Nasz model, 28 dni", rows.map((r) => r.mae_w), OURS, few),
+          pline("PSE, 28 dni", rows.map((r) => r.pse_w), PSE, { borderDash: [6, 6], ...few }),
+          pline("Nasz model, dzień", rows.map((r) => r.mae), OURS + "40", { borderWidth: 1, tension: 0 }),
+          pline("PSE, dzień", rows.map((r) => r.pse), PSE + "40", { borderWidth: 1, tension: 0 }),
+        ],
+      },
+      options: {
+        interaction: { mode: "index", intersect: false },
+        plugins: { tooltip },
+        scales: { y: { ...mwAxis("MAE [MW]"), beginAtZero: true }, x: xAxis({ maxTicksLimit: 12 }) },
+      },
+    });
+  }
+  const live = read("liveData");
+  const test = read("testData");
+  errorChart("liveErrorChart", live);
+  errorChart("testErrorChart", test);
+
+  // Bias: test and live on one date axis (the gap between them stays empty).
+  const biasEl = document.getElementById("biasChart");
+  if (biasEl && rules && (live || test)) {
+    const byDate = new Map();
+    (test || []).forEach((r) => byDate.set(r.date, { test: r.bias_w }));
+    (live || []).forEach((r) => byDate.set(r.date, { ...(byDate.get(r.date) || {}), live: r.bias_w }));
+    const dates = [...byDate.keys()].sort();
+    new Chart(biasEl, {
+      type: "line",
+      data: {
+        labels: dates.map(dayLabel),
+        datasets: [
+          pline("Test końcowy", dates.map((d) => byDate.get(d).test ?? null), ST.none),
+          pline("Na żywo", dates.map((d) => byDate.get(d).live ?? null), OURS, { pointRadius: 2.5 }),
+        ],
+      },
+      options: {
+        interaction: { mode: "index", intersect: false },
+        plugins: { tooltip, refLines: { lines: [
+          { y: rules.alert_bias_mw, color: ST.alert }, { y: -rules.alert_bias_mw, color: ST.alert },
+          { y: rules.watch_bias_mw, color: ST.watch }, { y: -rules.watch_bias_mw, color: ST.watch },
+          { y: 0, color: C.axis }] } },
+        scales: { y: mwAxis("MW"), x: xAxis({ maxTicksLimit: 12 }) },
+      },
+    });
+  }
+
+  const drift = read("driftData");
+  const driftEl = document.getElementById("driftChart");
+  if (drift && driftEl && rules) {
+    const z = rules.drift_abs_z;
+    new Chart(driftEl, {
+      type: "line",
+      data: {
+        labels: drift.map((r) => dayLabel(r.date)),
+        datasets: [
+          pline("Temperatura", drift.map((r) => r.temp), OURS),
+          pline("Zapotrzebowanie", drift.map((r) => r.load), PSE),
+        ],
+      },
+      options: {
+        interaction: { mode: "index", intersect: false },
+        plugins: {
+          tooltip: { ...tooltip, callbacks: { ...tooltip.callbacks,
+            label: (c) => c.parsed.y == null ? null : ` ${c.dataset.label}: ${fmt2.format(c.parsed.y)}` } },
+          refLines: { lines: [{ y: z, color: ST.watch }, { y: -z, color: ST.watch }, { y: 0, color: C.axis }] },
+        },
+        scales: {
+          y: { title: { display: true, text: "odchylenia od normy", color: C.title, font: { size: 11, weight: "600" } },
+               grid: { color: C.grid, drawTicks: false }, border: { display: false }, suggestedMin: -2.5, suggestedMax: 2.5 },
+          x: xAxis({ maxTicksLimit: 12 }),
+        },
+      },
+    });
+  }
 });
