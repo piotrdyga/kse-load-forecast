@@ -263,3 +263,23 @@ def test_short_conversation_keeps_the_summary_without_a_new_call():
     ans = assistant.Assistant(fake_toolbox(), client=fake).ask("a PSE?", history, "x" * 9000)
     assert len(fake.calls) == 1 and not ans.summarized
     assert len(ans.summary) == assistant.MAX_SUMMARY_CHARS  # a forged long summary is cut
+
+
+def test_system_prompt_stays_the_same_across_tool_rounds(monkeypatch):
+    """The prompt holds the current time; if a new minute started between rounds, the API
+    rejected the earlier thinking blocks (400) and the visitor saw "unavailable"."""
+    minutes = iter(range(10))
+
+    class Clock(assistant.datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return assistant.datetime(2026, 12, 28, 13, next(minutes), tzinfo=tz)
+
+    monkeypatch.setattr(assistant, "datetime", Clock)
+    fake = FakeClient([
+        response("tool_use", block(type="tool_use", id="t1", name="get_forecast_day",
+                                   input={"day": "latest"})),
+        response("end_turn", block(type="text", text="Szczyt jutro o 23:00: 19 600 MW.")),
+    ])
+    assistant.Assistant(fake_toolbox(), client=fake).ask("szczyt?")
+    assert fake.calls[0]["system"] == fake.calls[1]["system"]

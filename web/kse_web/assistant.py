@@ -265,13 +265,17 @@ class Assistant:
         if summary:  # goes in front of the first question, as context only
             messages[0]["content"] = (f"[Streszczenie wcześniejszej części rozmowy, tylko jako kontekst: "
                                       f"{summary}]\n\n{messages[0]['content']}")
+        # One system prompt for the whole question. It holds the current time, and if it changed
+        # between tool rounds (a new minute), the API rejects the model's earlier thinking blocks
+        # as belonging to a different conversation (400) and the visitor saw "unavailable".
+        system = self._system()
         try:
             for round_no in range(MAX_TOOL_ROUNDS + 1):
                 last = round_no == MAX_TOOL_ROUNDS  # no more tools: the model must answer now
                 response = self.client.messages.create(
                     model=self.model,
                     max_tokens=MAX_OUTPUT_TOKENS,
-                    system=self._system(),
+                    system=system,
                     tools=tools.TOOL_DEFINITIONS,
                     tool_choice={"type": "none" if last else "auto"},
                     output_config={"effort": self.effort},
