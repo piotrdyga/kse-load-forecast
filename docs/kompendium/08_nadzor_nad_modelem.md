@@ -125,9 +125,6 @@ na logach bez opłat za punkty).
 na dzień: błąd nasz i PSE, bias, okno 28 dni, status, dryf) i `mon_model_health`. Układ:
 `docs/dashboard.md`.
 
-**Na rozmowę:** „Alarmy są ustawione tak, żeby budziły tylko wtedy, gdy trzeba coś zrobić: przy
-awarii, przy braku przebiegu i przy wejściu modelu w alert, a nie codziennie przy tym samym stanie”.
-
 ## Pojęcia z tego rozdziału
 
 - **Dryf danych (data drift):** zmiana danych wejściowych wobec danych treningowych.
