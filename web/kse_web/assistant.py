@@ -22,6 +22,7 @@ import os
 import re
 import time
 import urllib.request
+from collections import deque
 from dataclasses import dataclass, field
 from datetime import datetime
 from zoneinfo import ZoneInfo
@@ -208,6 +209,67 @@ def make_client():
     return None
 
 
+# --- outage alert ---------------------------------------------------------------------------
+# A failed Claude API call writes one JSON line {"kse_event": "assistant_error", ...} to stdout;
+# Cloud Run turns it into a jsonPayload entry and the alert in cloud/alerts/assistant_error.json
+# sends an SMS and an e-mail. Only for real outages: the per-visitor and daily limits (limits.py)
+# never reach this code. A login, permission or credit problem alerts at once; anything else
+# (overloaded API, timeout, network blip) only from ERRORS_FOR_ALERT errors within ERROR_WINDOW_S.
+# At most one alert line per ALERT_PAUSE_S, so a broken evening is one SMS, not dozens.
+ERRORS_FOR_ALERT = 3
+ERROR_WINDOW_S = 30 * 60
+ALERT_PAUSE_S = 6 * 3600
+
+
+def error_reason(exc: Exception) -> tuple[str, bool]:
+    """(short reason in Polish for the e-mail, is it fatal = will not fix itself)."""
+    status = getattr(exc, "status_code", None)
+    text = str(exc).lower()
+    if status in (401, 403) or "federation" in text or "identity" in text:
+        return f"problem z logowaniem lub uprawnieniami (HTTP {status})", True
+    if "credit balance" in text or "billing" in text:
+        return "skonczyly sie srodki na koncie Claude API", True
+    if status == 404:
+        return "nie znaleziono modelu (HTTP 404)", True
+    detail = f"{type(exc).__name__}, HTTP {status}" if status else type(exc).__name__
+    return f"powtarzajace sie bledy ({detail})", False
+
+
+class OutageWatch:
+    """Decides when failed API calls are an outage worth an SMS (one instance: in memory)."""
+
+    def __init__(self, clock=time.monotonic):
+        self.clock, self.errors, self.last_alert = clock, deque(), None
+
+    def record(self, exc: Exception) -> dict | None:
+        now = self.clock()
+        reason, fatal = error_reason(exc)
+        self.errors.append(now)
+        while self.errors and now - self.errors[0] > ERROR_WINDOW_S:
+            self.errors.popleft()
+        if not (fatal or len(self.errors) >= ERRORS_FOR_ALERT):
+            return None
+        if self.last_alert is not None and now - self.last_alert < ALERT_PAUSE_S:
+            return None
+        self.last_alert = now
+        event = {"severity": "ERROR", "kse_event": "assistant_error", "reason": reason,
+                 "errors_30min": len(self.errors),
+                 "message": f"KSE assistant failing: {reason}, {len(self.errors)} errors in 30 min"}
+        print(json.dumps(event), flush=True)
+        return event
+
+
+def startup_alert_if_off(client) -> dict | None:
+    """In Cloud Run (K_SERVICE is set) an assistant without credentials is an outage too."""
+    if client is not None or not os.environ.get("K_SERVICE"):
+        return None
+    event = {"severity": "ERROR", "kse_event": "assistant_error",
+             "reason": "brak danych logowania do Claude API po starcie strony",
+             "message": "KSE assistant off: no Claude API credentials in Cloud Run"}
+    print(json.dumps(event), flush=True)
+    return event
+
+
 # --- the loop -------------------------------------------------------------------------------
 
 
@@ -215,6 +277,7 @@ class Assistant:
     def __init__(self, toolbox: tools.Toolbox, client=None, model: str = MODEL,
                  effort: str = EFFORT):
         self.toolbox, self.client, self.model, self.effort = toolbox, client, model, effort
+        self.watch = OutageWatch()
 
     @property
     def available(self) -> bool:
@@ -313,8 +376,9 @@ class Assistant:
                 messages.append({"role": "user", "content": results})
             else:
                 answer.text, answer.ok = UNAVAILABLE, False  # still asking for tools
-        except Exception:
+        except Exception as exc:
             logger.exception("assistant failed")
+            self.watch.record(exc)
             answer.text, answer.ok = UNAVAILABLE, False
         answer.cost_usd = cost_usd(self.model, answer.input_tokens, answer.output_tokens)
         answer.seconds = round(time.time() - started, 1)

@@ -1,0 +1,30 @@
+{
+  "displayName": "KSE model",
+  "documentation": {
+    "subject": "KSE: Model od kilku tygodni myli sie wyraznie bardziej niz zwykle. Strona dziala. Otworz Claude i napisz: sprawdz model.",
+    "mimeType": "text/markdown",
+    "content": "Z ostatnich 28 dni wynika, że model myli się wyraźnie bardziej niż zwykle: jego średni błąd jest o ponad 25% większy niż błąd prognozy PSE albo prognoza jest średnio za niska lub za wysoka o ponad 400 MW. Ta wiadomość przychodzi raz, przy wejściu w ten stan, a nie codziennie. Strona działa normalnie. Co zrobić: otwórz Claude i napisz „sprawdź model”."
+  },
+  "combiner": "OR",
+  "conditions": [
+    {
+      "displayName": "alarm jakosci",
+      "conditionMatchedLog": {
+        "filter": "jsonPayload.kse_event = \"model_status_change\" AND jsonPayload.new_status = \"alert\""
+      }
+    }
+  ],
+  "alertStrategy": {
+    "notificationRateLimit": {
+      "period": "3600s"
+    },
+    "autoClose": "1800s",
+    "notificationPrompts": [
+      "OPENED"
+    ]
+  },
+  "severity": "WARNING",
+  "userLabels": {
+    "kse_policy": "model_status_alert"
+  }
+}

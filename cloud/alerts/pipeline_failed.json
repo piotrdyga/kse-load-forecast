@@ -1,0 +1,30 @@
+{
+  "displayName": "KSE prognoza",
+  "documentation": {
+    "subject": "KSE: Prognoza na jutro sie nie policzyla. Strona pokazuje stare dane. Otworz Claude i napisz: sprawdz prognoze.",
+    "mimeType": "text/markdown",
+    "content": "Dzisiejsza prognoza na jutro się nie policzyła: wszystkie trzy próby skończyły się błędem. Strona pokazuje ostatnią udaną prognozę. Co zrobić: otwórz Claude i napisz „sprawdź prognozę”."
+  },
+  "combiner": "OR",
+  "conditions": [
+    {
+      "displayName": "nie policzyla sie",
+      "conditionMatchedLog": {
+        "filter": "jsonPayload.kse_event = \"pipeline_failed\""
+      }
+    }
+  ],
+  "alertStrategy": {
+    "notificationRateLimit": {
+      "period": "3600s"
+    },
+    "autoClose": "1800s",
+    "notificationPrompts": [
+      "OPENED"
+    ]
+  },
+  "severity": "ERROR",
+  "userLabels": {
+    "kse_policy": "pipeline_failed"
+  }
+}

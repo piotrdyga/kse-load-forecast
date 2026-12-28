@@ -1,0 +1,33 @@
+{
+  "displayName": "KSE asystent",
+  "documentation": {
+    "subject": "KSE: Asystent AI na stronie nie odpowiada. Prognoza dziala normalnie. Otworz Claude i napisz: sprawdz asystenta.",
+    "mimeType": "text/markdown",
+    "content": "Asystent AI na stronie nie odpowiada odwiedzającym (przyczyna: ${log.extracted_label.reason}). Prognoza i reszta strony działają normalnie. Co zrobić: otwórz Claude i napisz „sprawdź asystenta”."
+  },
+  "combiner": "OR",
+  "conditions": [
+    {
+      "displayName": "awaria",
+      "conditionMatchedLog": {
+        "filter": "jsonPayload.kse_event = \"assistant_error\"",
+        "labelExtractors": {
+          "reason": "EXTRACT(jsonPayload.reason)"
+        }
+      }
+    }
+  ],
+  "alertStrategy": {
+    "notificationRateLimit": {
+      "period": "21600s"
+    },
+    "autoClose": "1800s",
+    "notificationPrompts": [
+      "OPENED"
+    ]
+  },
+  "severity": "ERROR",
+  "userLabels": {
+    "kse_policy": "assistant_error"
+  }
+}

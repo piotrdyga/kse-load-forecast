@@ -1,0 +1,32 @@
+{
+  "displayName": "KSE przeglad modelu",
+  "documentation": {
+    "subject": "${log.extracted_label.summary}",
+    "mimeType": "text/markdown",
+    "content": "Cotygodniowe przypomnienie, żeby rzucić okiem na model. To nie jest awaria. Jeśli coś w liczbach wygląda niepokojąco, otwórz Claude i napisz „sprawdź model”."
+  },
+  "combiner": "OR",
+  "conditions": [
+    {
+      "displayName": "co sroda 12:00",
+      "conditionMatchedLog": {
+        "filter": "jsonPayload.kse_event = \"weekly_summary\"",
+        "labelExtractors": {
+          "summary": "EXTRACT(jsonPayload.summary)"
+        }
+      }
+    }
+  ],
+  "alertStrategy": {
+    "notificationRateLimit": {
+      "period": "3600s"
+    },
+    "autoClose": "1800s",
+    "notificationPrompts": [
+      "OPENED"
+    ]
+  },
+  "userLabels": {
+    "kse_policy": "weekly_summary"
+  }
+}

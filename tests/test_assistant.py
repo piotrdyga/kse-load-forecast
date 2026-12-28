@@ -2,6 +2,7 @@
 
 No API calls and no cost: the fake client plays back scripted responses."""
 
+import json
 from types import SimpleNamespace
 
 import pandas as pd
@@ -283,3 +284,32 @@ def test_system_prompt_stays_the_same_across_tool_rounds(monkeypatch):
     ])
     assistant.Assistant(fake_toolbox(), client=fake).ask("szczyt?")
     assert fake.calls[0]["system"] == fake.calls[1]["system"]
+
+
+def test_outage_watch_alerts_only_on_real_outages(capsys):
+    now = [0.0]
+    watch = assistant.OutageWatch(clock=lambda: now[0])
+    blip = RuntimeError("overloaded")
+    assert watch.record(blip) is None  # one or two blips: no SMS
+    now[0] += 60
+    assert watch.record(blip) is None
+    now[0] += 60
+    event = watch.record(blip)  # third error within 30 min
+    assert event["kse_event"] == "assistant_error"
+    assert json.loads(capsys.readouterr().out)["kse_event"] == "assistant_error"
+    now[0] += 600
+    assert watch.record(blip) is None  # paused for 6 h after an alert
+
+
+def test_outage_watch_alerts_at_once_when_credit_is_gone():
+    watch = assistant.OutageWatch(clock=lambda: 0.0)
+    exc = RuntimeError("Your credit balance is too low to access the Anthropic API")
+    exc.status_code = 400
+    assert "srodki" in watch.record(exc)["reason"]
+
+
+def test_no_startup_alert_outside_cloud_run(monkeypatch):
+    monkeypatch.delenv("K_SERVICE", raising=False)
+    assert assistant.startup_alert_if_off(None) is None
+    monkeypatch.setenv("K_SERVICE", "kse-web")
+    assert assistant.startup_alert_if_off(None)["kse_event"] == "assistant_error"

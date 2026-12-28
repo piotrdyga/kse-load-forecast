@@ -1,0 +1,42 @@
+{
+  "displayName": "KSE prognoza",
+  "documentation": {
+    "subject": "KSE: Od ponad doby nie ma nowej prognozy. Strona pokazuje stare dane. Otworz Claude i napisz: sprawdz prognoze.",
+    "mimeType": "text/markdown",
+    "content": "Od ponad doby nie powstała nowa prognoza. Możliwe, że codzienne zadanie w ogóle nie ruszyło (np. harmonogram albo wyłączone rozliczenia w Google Cloud). Strona pokazuje stare dane. Co zrobić: otwórz Claude i napisz „sprawdź prognozę”."
+  },
+  "combiner": "OR",
+  "conditions": [
+    {
+      "displayName": "brak od ponad doby",
+      "conditionThreshold": {
+        "filter": "resource.type = \"cloud_run_job\" AND resource.labels.job_name = \"kse-daily-forecast\" AND metric.type = \"run.googleapis.com/job/completed_execution_count\" AND metric.labels.result = \"succeeded\"",
+        "aggregations": [
+          {
+            "alignmentPeriod": "90000s",
+            "perSeriesAligner": "ALIGN_SUM",
+            "crossSeriesReducer": "REDUCE_SUM"
+          }
+        ],
+        "comparison": "COMPARISON_LT",
+        "thresholdValue": 1,
+        "duration": "3600s",
+        "evaluationMissingData": "EVALUATION_MISSING_DATA_ACTIVE",
+        "trigger": {
+          "count": 1
+        }
+      }
+    }
+  ],
+  "alertStrategy": {
+    "autoClose": "604800s",
+    "notificationPrompts": [
+      "OPENED",
+      "CLOSED"
+    ]
+  },
+  "severity": "ERROR",
+  "userLabels": {
+    "kse_policy": "no_successful_run"
+  }
+}

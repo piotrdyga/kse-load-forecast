@@ -8,6 +8,7 @@ python -m kse_forecast holdout         # JEDNA końcowa ocena wybranego modelu n
 python -m kse_forecast forecast        # świeże dane, trening i prognoza na jutro (24 h)
 python -m kse_forecast load-bq         # surowe dane do BigQuery (pełne odświeżenie)
 python -m kse_forecast import-history  # dawne wyniki (CLAUDE.md) do MLflow, jako import
+python -m kse_forecast health-check    # status modelu z BigQuery, wpis do alarmu przy zmianie
 """
 
 import argparse
@@ -124,20 +125,23 @@ def cmd_forecast(args: argparse.Namespace) -> None:
     print(table.assign(time_local=table["time_local"].dt.strftime("%Y-%m-%d %H:%M")).to_string(index=False))
 
 
-def cmd_load_bq(args: argparse.Namespace) -> None:
-    from google.auth.exceptions import DefaultCredentialsError
-
-    from kse_forecast.bq import load_raw
-
+def _use_system_certificates() -> None:
+    """Opcjonalnie: certyfikaty z magazynu systemu (np. gdy antywirus podmienia certyfikaty
+    HTTPS). Weryfikacja zostaje włączona; bez pakietu działa zwykły certifi."""
     try:
-        # Opcjonalnie: certyfikaty z magazynu systemu (np. gdy antywirus podmienia certyfikaty
-        # HTTPS). Weryfikacja zostaje włączona; bez pakietu działa zwykły certifi.
         import truststore
 
         truststore.inject_into_ssl()
     except ImportError:
         pass
 
+
+def cmd_load_bq(args: argparse.Namespace) -> None:
+    from google.auth.exceptions import DefaultCredentialsError
+
+    from kse_forecast.bq import load_raw
+
+    _use_system_certificates()
     try:
         counts = load_raw(tables=args.table)
     except DefaultCredentialsError:
@@ -155,6 +159,17 @@ def cmd_import_history(args: argparse.Namespace) -> None:
     if mlflow_or_none() is None:
         raise SystemExit("MLflow niedostępne: uruchom w kontenerze (docker compose run --rm forecast ...)")
     print(f"{EXPERIMENT}: zaimportowano {import_history()} przebiegów")
+
+
+def cmd_health_check(args: argparse.Namespace) -> None:
+    from kse_forecast.health import check_status, weekly_summary
+
+    _use_system_certificates()
+    # Sam alarm nie może zatrzymać prognozy: błąd tylko w logu (poziom ERROR), kod wyjścia 0.
+    try:
+        weekly_summary() if args.weekly else check_status()
+    except Exception:
+        logger.exception("health-check nie powiódł się (prognoza i tabele są już gotowe)")
 
 
 def main() -> None:
@@ -201,6 +216,10 @@ def main() -> None:
     sub.add_parser("import-history", help="dawne wyniki z CLAUDE.md do MLflow (jako import)").set_defaults(
         func=cmd_import_history
     )
+
+    health_parser = sub.add_parser("health-check", help="status modelu, wpis do alarmu przy zmianie")
+    health_parser.add_argument("--weekly", action="store_true", help="zawsze krótki stan (cotygodniowy SMS)")
+    health_parser.set_defaults(func=cmd_health_check)
 
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")

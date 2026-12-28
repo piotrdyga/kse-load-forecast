@@ -92,9 +92,47 @@ jutro zimniej niż kiedykolwiek w historii.
 **Dlaczego tak ostrożnie:** zmiany modelu po jednym złym tygodniu to dopasowywanie się do szumu.
 Reguła ustalona z góry chroni przed decyzjami pod wpływem chwili.
 
+## 8.6 Powiadomienia (SMS i mail) i dashboard
+
+Nadzór sam z siebie tylko liczy tabele, więc od 28.12.2026 dochodzą do tego **powiadomienia** z
+Google Cloud Monitoring (reguły w `cloud/alerts/`, zakładane skryptem `cloud/setup_alerts.py`):
+
+- **Prognoza się nie policzyła:** ostatnia z 3 prób codziennego zadania skończyła się błędem.
+  Powiadomienie ok. 2 minuty po błędzie.
+- **Brak udanej prognozy od 25 godzin:** łapie też sytuację, gdy zadanie w ogóle nie ruszyło
+  (np. harmonogram nie zadziałał albo wyłącznik kosztów odpiął rozliczenia). Brak danych liczy się
+  tu jak problem, a nie jak „wszystko w porządku”.
+- **Model wszedł w stan `alert`:** tylko przy **zmianie** statusu, nie codziennie, bo alert może
+  trwać tygodniami, a codzienny SMS o tym samym szybko przestaje być czytany. Poprzedni status jest
+  zapisany w pliku w buckecie.
+- **Asystent AI nie odpowiada:** od razu przy problemie z logowaniem albo braku środków na koncie
+  Claude API, przy innych błędach dopiero, gdy są 3 w ciągu 30 minut; najwyżej jeden SMS na 6 godzin.
+  Zwykłe limity pytań nie wywołują alarmu.
+- **Środowy przegląd (12:00):** krótki stan zwykłymi słowami, np. „Sredni blad z 28 dni: nasz
+  410 MW, PSE 395 MW. Pogoda i dane w normie. Ocena: w normie.”, jako przypomnienie, żeby zajrzeć
+  do modelu.
+
+SMS ma dwie części: naszą treść (bez polskich znaków, do 160 znaków, bo polskie litery zmniejszają
+pojemność SMS-a o ponad połowę) i dopisek Google z krótką nazwą alarmu, np. „[Google] ALRT-Warning
+KSE prognoza nie policzyla sie”. Mail zawiera dodatkowo kilka zdań, co się stało i co zrobić.
+
+Kanały: SMS i mail jako zapas (Google sam pisze, że SMS nie jest w pełni niezawodny). Numer telefonu
+jest wpisany i potwierdzony tylko w konsoli Google, nigdy w repozytorium. Dziś alerty są darmowe;
+Google zapowiada opłaty najwcześniej od 1.09.2027 (ok. 0,35 USD miesięcznie za regułę z 25 h, reguły
+na logach bez opłat za punkty).
+
+**Dashboard** w Looker Studio (darmowy) czyta dwie małe tabele: `mon_dashboard_daily` (jeden wiersz
+na dzień: błąd nasz i PSE, bias, okno 28 dni, status, dryf) i `mon_model_health`. Układ:
+`docs/dashboard.md`.
+
+**Na rozmowę:** „Alarmy są ustawione tak, żeby budziły tylko wtedy, gdy trzeba coś zrobić: przy
+awarii, przy braku przebiegu i przy wejściu modelu w alert, a nie codziennie przy tym samym stanie”.
+
 ## Pojęcia z tego rozdziału
 
 - **Dryf danych (data drift):** zmiana danych wejściowych wobec danych treningowych.
 - **Z-score:** o ile odchyleń standardowych wartość odbiega od średniej.
+- **Reguła alertu (alerting policy):** warunek w Cloud Monitoring, który przy spełnieniu otwiera
+  incydent i wysyła powiadomienie na wybrane kanały.
 - **Tryb cienia (shadow mode):** nowy model liczy prognozy obok starego, ale ich nie pokazuje,
   dopóki nie udowodni, że jest lepszy.

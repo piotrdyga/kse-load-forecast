@@ -102,3 +102,23 @@ gcloud run services add-iam-policy-binding kse-billing-cutoff --region="$REGION"
 # 10) Cloud Build keeps every uploaded source archive in gs://<project>_cloudbuild (US); delete
 #     them after 7 days, they are only needed during the build.
 gcloud storage buckets update "gs://${PROJECT}_cloudbuild" --lifecycle-file=cloud/cloudbuild-bucket-lifecycle.json
+
+# 11) Notifications (docs/monitoring.md, section 5). First create and verify the SMS and e-mail
+#     channels by hand in the console (Monitoring > Alerting > Edit notification channels); the
+#     phone number never goes into this repository. Then, from the repo root:
+#       python cloud/setup_alerts.py
+#     Weekly review SMS (Wednesday 12:00): a separate small job, so its runs never count as a
+#     forecast in the "no successful run in 25 h" alert. (Run from PowerShell, like step 6.)
+WEEKLY_JOB=kse-weekly-summary
+gcloud run jobs create "$WEEKLY_JOB" --image="$IMAGE" --region="$REGION" \
+  --service-account="$PIPELINE_SA" --cpu=1 --memory=2Gi --task-timeout=600 --max-retries=1 \
+  --args=weekly --set-env-vars=GOOGLE_CLOUD_PROJECT="$PROJECT"
+gcloud run jobs add-iam-policy-binding "$WEEKLY_JOB" --region="$REGION" \
+  --member="serviceAccount:$SCHEDULER_SA" --role=roles/run.invoker
+gcloud scheduler jobs create http "$WEEKLY_JOB" --location="$REGION" \
+  --schedule="0 12 * * 3" --time-zone="Europe/Warsaw" \
+  --uri="https://run.googleapis.com/v2/projects/$PROJECT/locations/$REGION/jobs/$WEEKLY_JOB:run" \
+  --http-method=POST --oauth-service-account-email="$SCHEDULER_SA"
+# After every image rebuild point both jobs at the new image:
+#   gcloud run jobs update kse-daily-forecast --region europe-west1 --image="$IMAGE"
+#   gcloud run jobs update kse-weekly-summary --region europe-west1 --image="$IMAGE"

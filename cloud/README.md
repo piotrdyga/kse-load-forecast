@@ -21,6 +21,9 @@ Setup: `cloud/setup.sh` (one-off, step by step). Update the image after a code c
 gcloud builds submit --config cloud/cloudbuild.yaml --region europe-west1 .
 ```
 
+Alerts (SMS and e-mail when the job fails, does not run for 25 h, or the model status changes to
+`alert`): `cloud/alerts/`, `python cloud/setup_alerts.py`, details in `docs/monitoring.md` section 5.
+
 Run the job by hand: `gcloud run jobs execute kse-daily-forecast --region europe-west1 --wait`.
 
 Expected cost: about 1 PLN a month, almost all of it image storage (~3 GB, 0.5 GB free); the

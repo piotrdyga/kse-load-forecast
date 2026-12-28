@@ -34,6 +34,7 @@ cache = data.MartsCache()
 
 MAX_QUESTION_CHARS = 300
 helper = assistant.Assistant(tools.Toolbox(lambda: cache.get()), client=assistant.make_client())
+assistant.startup_alert_if_off(helper.client)
 limiter = limits.Limiter()
 
 MONTHS = ["stycznia", "lutego", "marca", "kwietnia", "maja", "czerwca", "lipca", "sierpnia",

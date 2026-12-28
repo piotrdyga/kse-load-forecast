@@ -31,3 +31,13 @@ models:
     columns:
       - name: error_status
         data_tests: [not_null]
+
+  - name: mon_dashboard_daily
+    description: >
+      One row per forecast day for the Looker Studio dashboard (docs/dashboard.md): daily MAE and
+      bias of ours and PSE's, the rolling window behind error_status, and input drift.
+    columns:
+      - name: target_date
+        data_tests: [unique, not_null]
+      - name: error_status
+        data_tests: [not_null]

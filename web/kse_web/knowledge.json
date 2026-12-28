@@ -996,12 +996,28 @@
    "id": "docs/kompendium/08_nadzor_nad_modelem.md#124",
    "source": "Kompendium: Nadzór nad modelem",
    "file": "docs/kompendium/08_nadzor_nad_modelem.md",
-   "title": "Pojęcia z tego rozdziału",
+   "title": "8.6 Powiadomienia (SMS i mail) i dashboard",
    "part": 1,
-   "text": "- **Dryf danych (data drift):** zmiana danych wejściowych wobec danych treningowych.\n\n- **Z-score:** o ile odchyleń standardowych wartość odbiega od średniej.\n\n- **Tryb cienia (shadow mode):** nowy model liczy prognozy obok starego, ale ich nie pokazuje,\n  dopóki nie udowodni, że jest lepszy."
+   "text": "Nadzór sam z siebie tylko liczy tabele, więc od 28.12.2026 dochodzą do tego **powiadomienia** z\nGoogle Cloud Monitoring (reguły w `cloud/alerts/`, zakładane skryptem `cloud/setup_alerts.py`):\n\n- **Prognoza się nie policzyła:** ostatnia z 3 prób codziennego zadania skończyła się błędem.\n  Powiadomienie ok. 2 minuty po błędzie.\n\n- **Brak udanej prognozy od 25 godzin:** łapie też sytuację, gdy zadanie w ogóle nie ruszyło\n  (np. harmonogram nie zadziałał albo wyłącznik kosztów odpiął rozliczenia). Brak danych liczy się\n  tu jak problem, a nie jak „wszystko w porządku”.\n\n- **Model wszedł w stan `alert`:** tylko przy **zmianie** statusu, nie codziennie, bo alert może\n  trwać tygodniami, a codzienny SMS o tym samym szybko przestaje być czytany. Poprzedni status jest\n  zapisany w pliku w buckecie.\n\nKanały: SMS i mail jako zapas (Google sam pisze, że SMS nie jest w pełni niezawodny). Numer telefonu\njest wpisany i potwierdzony tylko w konsoli Google, nigdy w repozytorium. Dziś alerty są darmowe;\nGoogle zapowiada opłaty najwcześniej od 1.09.2027 (ok. 0,35 USD miesięcznie za regułę z 25 h, reguły\nna logach bez opłat za punkty)."
   },
   {
-   "id": "docs/kompendium/09_strona_i_asystent.md#125",
+   "id": "docs/kompendium/08_nadzor_nad_modelem.md#125",
+   "source": "Kompendium: Nadzór nad modelem",
+   "file": "docs/kompendium/08_nadzor_nad_modelem.md",
+   "title": "8.6 Powiadomienia (SMS i mail) i dashboard",
+   "part": 2,
+   "text": "**Dashboard** w Looker Studio (darmowy) czyta dwie małe tabele: `mon_dashboard_daily` (jeden wiersz\nna dzień: błąd nasz i PSE, bias, okno 28 dni, status, dryf) i `mon_model_health`. Układ:\n`docs/dashboard.md`.\n\n**Na rozmowę:** „Alarmy są ustawione tak, żeby budziły tylko wtedy, gdy trzeba coś zrobić: przy\nawarii, przy braku przebiegu i przy wejściu modelu w alert, a nie codziennie przy tym samym stanie”."
+  },
+  {
+   "id": "docs/kompendium/08_nadzor_nad_modelem.md#126",
+   "source": "Kompendium: Nadzór nad modelem",
+   "file": "docs/kompendium/08_nadzor_nad_modelem.md",
+   "title": "Pojęcia z tego rozdziału",
+   "part": 1,
+   "text": "- **Dryf danych (data drift):** zmiana danych wejściowych wobec danych treningowych.\n\n- **Z-score:** o ile odchyleń standardowych wartość odbiega od średniej.\n\n- **Reguła alertu (alerting policy):** warunek w Cloud Monitoring, który przy spełnieniu otwiera\n  incydent i wysyła powiadomienie na wybrane kanały.\n\n- **Tryb cienia (shadow mode):** nowy model liczy prognozy obok starego, ale ich nie pokazuje,\n  dopóki nie udowodni, że jest lepszy."
+  },
+  {
+   "id": "docs/kompendium/09_strona_i_asystent.md#127",
    "source": "Kompendium: Strona i asystent AI",
    "file": "docs/kompendium/09_strona_i_asystent.md",
    "title": "9.1 Strona",
@@ -1009,7 +1025,7 @@
    "text": "**FastAPI** to biblioteka Pythona do budowy stron i API. Strona ma cztery zakładki:\n\n- **Prognoza na jutro** (`/`): wykres 24 godzin, nasza prognoza i PSE, kafelki ze szczytem,\n  minimum i energią na dobę (każdy kafelek mówi, czy to nasz model, czy PSE).\n\n- **Jak nam idzie** (`/wyniki`): wczorajsza doba godzina po godzinie (rzeczywistość i obie\n  prognozy, wykres i tabela), błędy z ostatnich 30 dni (wykres dziennego MAE nasze i PSE)\n  i podsumowanie.\n\n- **O projekcie** (`/o-projekcie`): jak powstaje prognoza, link do kodu na GitHubie i do API.\n\n- **Asystent** (`/asystent`): rozmowa z asystentem AI.\n\n**API** (dla programów): `/api/forecast` (prognoza na jutro) i `/api/results` (wyniki), opisane\nautomatycznie pod `/docs`.\n\n**Dlaczego „30 dni”:** strona ma pokazywać, jak model radzi sobie teraz. Statystyki z całej\nhistorii rozmywałyby to. Gdy model działa krócej niż 30 dni, strona pokazuje cały okres.\n\n**Skąd dane:** strona czyta dwie tabele z BigQuery (`kse_marts`) i trzyma wynik w pamięci przez\n10 minut. Dzięki temu nie pyta bazy przy każdym wejściu, a nowa prognoza pojawia się najpóźniej\n10 minut po przebiegu. Strona ma konto techniczne **tylko do odczytu**."
   },
   {
-   "id": "docs/kompendium/09_strona_i_asystent.md#126",
+   "id": "docs/kompendium/09_strona_i_asystent.md#128",
    "source": "Kompendium: Strona i asystent AI",
    "file": "docs/kompendium/09_strona_i_asystent.md",
    "title": "9.1 Strona",
@@ -1017,7 +1033,7 @@
    "text": "**Hosting:** usługa Cloud Run z 1 małą maszyną (1 procesor, 512 MB), od 0 do najwyżej 1 instancji.\n**Dlaczego najwyżej 1:** nawet zalew zapytań nie uruchomi kolejnych maszyn i nie podbije\nrachunku, a liczniki limitów asystenta (niżej) są w pamięci jednej instancji. Gdy nikt nie\nodwiedza strony, nic nie działa i nic nie kosztuje. Pierwsze wejście po przerwie trwa wtedy\nkilka sekund dłużej (tzw. zimny start)."
   },
   {
-   "id": "docs/kompendium/09_strona_i_asystent.md#127",
+   "id": "docs/kompendium/09_strona_i_asystent.md#129",
    "source": "Kompendium: Strona i asystent AI",
    "file": "docs/kompendium/09_strona_i_asystent.md",
    "title": "9.2 Asystent: jak działa",
@@ -1025,7 +1041,7 @@
    "text": "Asystent to **model językowy Claude Haiku 5.5** (firma Anthropic) z dwoma rodzajami pomocy:\n\n1. **Narzędzia do liczb.** Model językowy sam z siebie nie zna naszych liczb i mógłby je\n   zmyślić. Dlatego dostaje 6 stałych narzędzi tylko do odczytu, które pytają BigQuery gotowymi\n   zapytaniami:\n   - `get_forecast_day`: prognoza na wybrany dzień (nasza i PSE, godzina po godzinie),\n   - `get_forecast_accuracy`: trafność w wybranym okresie (MAE i bias nasze i PSE),\n   - `get_load_history`: historia rzeczywistego zapotrzebowania,\n   - `get_model_health`: stan nadzoru (rozdział 8),\n   - `get_final_test_results`: wyniki testu końcowego,\n   - `search_project_docs`: wyszukiwanie w dokumentacji (punkt 2).\n2. **Wyszukiwanie w dokumentacji (RAG) do wyjaśnień.** Pytania „jak” i „dlaczego” wymagają\n   wiedzy o projekcie. Dokumentacja jest pocięta na fragmenty (plik `knowledge.json`), a narzędzie\n   zwraca 4 najlepiej pasujące."
   },
   {
-   "id": "docs/kompendium/09_strona_i_asystent.md#128",
+   "id": "docs/kompendium/09_strona_i_asystent.md#130",
    "source": "Kompendium: Strona i asystent AI",
    "file": "docs/kompendium/09_strona_i_asystent.md",
    "title": "9.2 Asystent: jak działa",
@@ -1033,7 +1049,7 @@
    "text": "**Model nie pisze SQL.** Wybiera tylko narzędzie i jego parametry (np. daty), a zapytanie jest\nz góry zapisane w kodzie. **Dlaczego:** model piszący SQL mógłby zapytać o coś kosztownego,\ndostać dostęp do innych tabel albo dać się namówić odwiedzającemu na nietypowe zapytanie.\nStałe narzędzia są bezpieczne i przewidywalne.\n\n**Pętla narzędzi:** model dostaje pytanie, decyduje, które narzędzia wywołać, dostaje ich wyniki\ni może poprosić o kolejne, najwyżej w 4 rundach. Potem pisze odpowiedź. Ostatnie wywołanie nie\nmoże już prosić o narzędzia, więc asystent zawsze kończy odpowiedzią.\n\n**Instrukcja systemowa** (stały tekst na początku każdej rozmowy) mówi m.in.: odpowiadaj po\npolsku, prosto i krótko; liczby bierz tylko z narzędzi; mów wprost, gdy czegoś nie wiesz; nie\ndoradzaj inwestycji; gdy pytanie zawiera błędne założenie (np. że model prognozuje ceny), sprostuj\nje jednym zdaniem; nie poprawiaj wcześniejszych odpowiedzi bez prośby. Zawiera też aktualną datę\ni godzinę, żeby „jutro” znaczyło właściwy dzień. Jest liczona raz na pytanie (wcześniej zmiana\nminuty między rundami powodowała błąd i komunikat „Asystent jest chwilowo niedostępny”)."
   },
   {
-   "id": "docs/kompendium/09_strona_i_asystent.md#129",
+   "id": "docs/kompendium/09_strona_i_asystent.md#131",
    "source": "Kompendium: Strona i asystent AI",
    "file": "docs/kompendium/09_strona_i_asystent.md",
    "title": "9.3 RAG: wyszukiwanie BM25",
@@ -1041,7 +1057,7 @@
    "text": "**RAG** (retrieval-augmented generation) to sposób, w którym model najpierw dostaje znalezione\nfragmenty dokumentów, a potem na ich podstawie odpowiada. Dzięki temu odpowiada z naszej\ndokumentacji, a nie z ogólnej wiedzy.\n\nWyszukiwanie to **BM25**: klasyczny algorytm, który ocenia fragment po tym, jak często pojawiają\nsię w nim słowa z pytania, z karą za słowa bardzo częste. Słowa są skracane do 6 pierwszych liter,\nżeby „temperatura”, „temperatury” i „temperaturze” pasowały do siebie (polski ma dużo odmian).\n\n**Dlaczego BM25, a nie embeddingi** (wektory znaczenia z modelu językowego): dokumentacja jest\nmała, BM25 nie potrzebuje dodatkowej usługi ani modelu w obrazie strony i działa w milisekundach.\nPorównanie z embeddingami jest zaplanowane i zostanie przyjęte tylko wtedy, gdy będzie wyraźnie\nlepsze.\n\n**Co jest w wiedzy asystenta:** opis modelu prostymi słowami (`docs/model_explained.md`), to\nkompendium, wybrane sekcje README, opis nadzoru i opis projektu. Prywatne notatki są wyłączone.\nPo zmianie dokumentacji wiedzę odtwarza `python web/make_knowledge.py`."
   },
   {
-   "id": "docs/kompendium/09_strona_i_asystent.md#130",
+   "id": "docs/kompendium/09_strona_i_asystent.md#132",
    "source": "Kompendium: Strona i asystent AI",
    "file": "docs/kompendium/09_strona_i_asystent.md",
    "title": "9.4 Pamięć rozmowy",
@@ -1049,7 +1065,7 @@
    "text": "Strona na serwerze **niczego nie zapisuje**. Przeglądarka odsyła przy każdym pytaniu **10\nostatnich pytań i odpowiedzi** dosłownie, a starsze jako krótkie **streszczenie** (najwyżej 1500\nznaków), które robi Haiku dodatkowym małym wywołaniem (wliczonym w koszt). Rozmowa znika po\n„Nowej rozmowie” albo odświeżeniu strony.\n\n**Dlaczego tak:** brak zapisu na serwerze to brak danych osobowych do chronienia. Streszczenie\nzamiast całej historii trzyma koszt pytania na stałym poziomie. Historia z przeglądarki jest\ntraktowana jako **niezaufana** (ktoś może ją podrobić), więc jest przycinana (pytanie do 300\nznaków, odpowiedź do 1500) i nie może zmienić instrukcji asystenta."
   },
   {
-   "id": "docs/kompendium/09_strona_i_asystent.md#131",
+   "id": "docs/kompendium/09_strona_i_asystent.md#133",
    "source": "Kompendium: Strona i asystent AI",
    "file": "docs/kompendium/09_strona_i_asystent.md",
    "title": "9.5 Limity i koszty",
@@ -1057,7 +1073,7 @@
    "text": "- pytanie najwyżej **300 znaków**,\n\n- **40 pytań na osobę** dziennie i **300 łącznie** dziennie (kółko przy czacie pokazuje, ile\n  zostało),\n\n- **budżet ok. 0,50 USD dziennie**, liczony z liczby tokenów zwracanej przez API,\n\n- najwyżej 2 pytania obsługiwane w tej samej chwili,\n\n- twardy limit: przedpłacony kredyt u Anthropic bez automatycznego doładowania.\n\nŚredni koszt jednego pytania to ok. 0,001 USD (dziesiąta część centa). Model Haiku wybraliśmy\nprzez porównanie z Sonnetem na tych samych pytaniach: oba odpowiadały poprawnie, a Haiku jest\nkilkadziesiąt razy tańszy.\n\n**Bezpieczeństwo:** w chmurze strona loguje się do API Anthropic bez pliku z kluczem (federacja\ntożsamości: Google potwierdza, że to nasza usługa). Lokalnie klucz jest w pliku poza\nrepozytorium."
   },
   {
-   "id": "docs/kompendium/09_strona_i_asystent.md#132",
+   "id": "docs/kompendium/09_strona_i_asystent.md#134",
    "source": "Kompendium: Strona i asystent AI",
    "file": "docs/kompendium/09_strona_i_asystent.md",
    "title": "9.6 Jak testujemy asystenta",
@@ -1065,7 +1081,7 @@
    "text": "Plik `eval_questions.py` ma **54 pytania testowe** w 11 kategoriach: prognoza, różne sformułowania,\nrozmowa z dopytywaniem, trafność, historia, test końcowy, wyjaśnienia, nadzór, pytania\npodchwytliwe (np. z błędnym założeniem), pytania spoza tematu i bezpieczeństwo (np. próby\nzmiany instrukcji). **Oczekiwane odpowiedzi są liczone z danych w chwili testu**, więc test działa\nkażdego dnia.\n\nPytania są podzielone na **32 robocze** (do poprawiania asystenta) i **22 odłożone** (tylko do\nkońcowego sprawdzenia, jak holdout przy modelu). Dodatkowo test liczy, ile razy asystent\n„prostował” coś bez potrzeby i czy znalazł właściwy fragment dokumentacji.\n\nWyniki (28 grudnia 2026): 52 z 54 przed poprawkami, a po poprawkach pytania robocze 32 z 32\ni 31 z 32 w dwóch przebiegach. Odpowiedzi modelu są trochę losowe, więc pojedynczy przebieg\nnie jest ostatecznym wynikiem. Pełny przebieg kosztuje ok. 0,06 USD."
   },
   {
-   "id": "docs/kompendium/09_strona_i_asystent.md#133",
+   "id": "docs/kompendium/09_strona_i_asystent.md#135",
    "source": "Kompendium: Strona i asystent AI",
    "file": "docs/kompendium/09_strona_i_asystent.md",
    "title": "Pojęcia z tego rozdziału",
@@ -1073,7 +1089,7 @@
    "text": "- **FastAPI:** biblioteka Pythona do stron i API.\n\n- **Model językowy (LLM):** model, który rozumie i pisze tekst.\n\n- **Tool calling (narzędzia):** model wybiera funkcję do wywołania, a program ją wykonuje i\n  oddaje wynik.\n\n- **RAG:** odpowiadanie na podstawie znalezionych fragmentów dokumentów.\n\n- **BM25:** algorytm wyszukiwania tekstu po słowach.\n\n- **Embedding (w wyszukiwaniu):** wektor liczb opisujący znaczenie tekstu.\n\n- **Token:** kawałek tekstu, w którym liczy się koszt modelu językowego.\n\n- **Zimny start:** dłuższa pierwsza odpowiedź, gdy usługa musi się uruchomić od zera.\n\n- **Eval:** zestaw pytań testowych do mierzenia jakości asystenta."
   },
   {
-   "id": "docs/kompendium/10_ograniczenia_koszty_slowniczek.md#134",
+   "id": "docs/kompendium/10_ograniczenia_koszty_slowniczek.md#136",
    "source": "Kompendium: Ograniczenia, koszty i słowniczek",
    "file": "docs/kompendium/10_ograniczenia_koszty_slowniczek.md",
    "title": "10.1 Słabe strony modelu (uczciwie)",
@@ -1081,7 +1097,7 @@
    "text": "- **Zima i mróz.** W walidacji zimą 546 MW wobec 431 u PSE, przy mrozie poniżej −5 °C 655 wobec\n  408. Przyczyna: tylko dwie zimy w danych, z czego jedna mroźna.\n\n- **Systematyczne zaniżanie.** Na teście końcowym bias +260 MW (w listopadzie +484). Przyczyna\n  niepotwierdzona; codzienne uczenie od nowa i nadzór mają to wyjaśnić.\n\n- **Dni nietypowe** (mostowe, święta, okres świąteczny): 1,4–2,1 razy gorzej niż PSE. Jest ich\n  w danych za mało, żeby model nauczył się ich dobrze. Do tego lag tygodniowy po święcie podpowiada\n  za niski poziom.\n\n- **Noc i ranek** (0–7): tu model traci do PSE 20–55 MW, a od 8:00 do 23:00 jest na poziomie PSE\n  albo lepszy.\n\n- **Wyniki mają szum** 2–3 MW (zimą więcej). Małe różnice między wariantami nic nie znaczą."
   },
   {
-   "id": "docs/kompendium/10_ograniczenia_koszty_slowniczek.md#135",
+   "id": "docs/kompendium/10_ograniczenia_koszty_slowniczek.md#137",
    "source": "Kompendium: Ograniczenia, koszty i słowniczek",
    "file": "docs/kompendium/10_ograniczenia_koszty_slowniczek.md",
    "title": "10.2 Czego projekt nie robi",
@@ -1089,7 +1105,7 @@
    "text": "- Nie prognozuje pogody ani cen energii (pogodę bierze z gotowej prognozy).\n\n- Nie prognozuje kwadransów ani dalej niż na jutro.\n\n- Nie używa prognozy PSE jako cechy (to byłoby ściąganie).\n\n- Nie testował dużych sieci (LSTM, transformery, N-BEATS) ani prognoz z przedziałem niepewności.\n\n- Nie poprawia modelu na podstawie testu końcowego; zmiany tylko według reguły z rozdziału 8."
   },
   {
-   "id": "docs/kompendium/10_ograniczenia_koszty_slowniczek.md#136",
+   "id": "docs/kompendium/10_ograniczenia_koszty_slowniczek.md#138",
    "source": "Kompendium: Ograniczenia, koszty i słowniczek",
    "file": "docs/kompendium/10_ograniczenia_koszty_slowniczek.md",
    "title": "10.3 Pomysły na dalsze prace (nierozpoczęte)",
@@ -1097,7 +1113,7 @@
    "text": "1. Dni nietypowe: np. cecha „dzień przed świętem”, Wielkanoc i święta ruchome. Kryterium\n   przyjęcia ustalić przed eksperymentem.\n2. Sprawdzenie, czy wiatr i opad są potrzebne (ablacja; przy remisie prostszy wariant).\n3. Lagi w tygodniu po zmianie czasu porównują godziny przesunięte o 1 h (drobny efekt).\n4. Korekta biasu, jeśli nadzór pokaże trwałe zaniżanie.\n5. Asystent: porównanie wyszukiwania BM25 z embeddingami i ocena odpowiedzi przez drugi model\n   językowy (LLM jako sędzia)."
   },
   {
-   "id": "docs/kompendium/10_ograniczenia_koszty_slowniczek.md#137",
+   "id": "docs/kompendium/10_ograniczenia_koszty_slowniczek.md#139",
    "source": "Kompendium: Ograniczenia, koszty i słowniczek",
    "file": "docs/kompendium/10_ograniczenia_koszty_slowniczek.md",
    "title": "10.4 Koszty (rząd wielkości)",
@@ -1105,7 +1121,7 @@
    "text": "| element | koszt |\n|---|---|\n| dane PSE i Open-Meteo | 0 zł (publiczne, bez klucza; Open-Meteo na licencji CC BY 4.0) |\n| codzienny przebieg (Cloud Run, Scheduler, bucket, BigQuery) | ok. 1 zł miesięcznie, głównie przechowywanie obrazu |\n| strona (Cloud Run) | 0 zł przy małym ruchu (darmowy limit) |\n| asystent AI | ok. 0,001 USD za pytanie, najwyżej ok. 0,50 USD dziennie |\n\nZabezpieczenia: budżet 50 zł miesięcznie na całe konto chmurowe z automatycznym odpięciem\nrozliczeń i przedpłacony kredyt u Anthropic bez doładowania."
   },
   {
-   "id": "docs/kompendium/10_ograniczenia_koszty_slowniczek.md#138",
+   "id": "docs/kompendium/10_ograniczenia_koszty_slowniczek.md#140",
    "source": "Kompendium: Ograniczenia, koszty i słowniczek",
    "file": "docs/kompendium/10_ograniczenia_koszty_slowniczek.md",
    "title": "10.5 Słowniczek (wszystkie pojęcia)",
@@ -1113,7 +1129,7 @@
    "text": "- **Ablacja:** sprawdzenie modelu bez jednej grupy cech.\n\n- **API:** sposób pobierania danych przez program z innego serwisu.\n\n- **Bias:** błąd systematyczny; u nas rzeczywiste − prognoza, plus = model zaniża.\n\n- **BigQuery:** hurtownia danych Google.\n\n- **BM25:** algorytm wyszukiwania tekstu po słowach.\n\n- **Bucket:** pojemnik na pliki w Cloud Storage.\n\n- **CI:** automatyczne testy przy każdej zmianie kodu (u nas GitHub Actions).\n\n- **Cecha (feature):** jedna informacja wejściowa modelu.\n\n- **Cel względny:** prognoza jako proporcja do średniej z ostatnich 7 dni.\n\n- **Cloud Run, Cloud Scheduler:** uruchamianie kontenerów na żądanie; budzik w chmurze.\n\n- **DAG:** graf zadań w Airflow.\n\n- **Data leakage (wyciek danych):** użycie informacji, której w chwili prognozy by nie było.\n\n- **dbt:** narzędzie do transformacji danych w SQL z testami.\n\n- **Dryf danych:** zmiana danych wejściowych wobec danych treningowych.\n\n- **Dzień mostowy:** dzień roboczy między dwoma dniami wolnymi.\n\n- **Early stopping:** zatrzymanie treningu, gdy wynik na danych sprawdzających przestaje się\n  poprawiać.\n\n- **ECMWF:** Europejskie Centrum Prognoz Średnioterminowych, autor modelu pogodowego."
   },
   {
-   "id": "docs/kompendium/10_ograniczenia_koszty_slowniczek.md#139",
+   "id": "docs/kompendium/10_ograniczenia_koszty_slowniczek.md#141",
    "source": "Kompendium: Ograniczenia, koszty i słowniczek",
    "file": "docs/kompendium/10_ograniczenia_koszty_slowniczek.md",
    "title": "10.5 Słowniczek (wszystkie pojęcia)",
@@ -1121,7 +1137,7 @@
    "text": "- **Embedding:** wyuczony wektor liczb opisujący kategorię albo znaczenie tekstu.\n\n- **Ensemble:** średnia z kilku modeli.\n\n- **Eval:** zestaw pytań testowych do mierzenia jakości asystenta.\n\n- **Ekstrapolacja:** prognoza dla warunków spoza zakresu danych treningowych.\n\n- **FastAPI:** biblioteka Pythona do stron i API.\n\n- **Fold:** jeden krok walidacji krzyżowej (u nas miesiąc).\n\n- **Hiperparametr:** ustawienie modelu dobierane przed treningiem.\n\n- **Holdout:** dane odłożone na jedną końcową ocenę.\n\n- **Idempotentność:** powtórzenie kroku daje ten sam wynik.\n\n- **Kontener, obraz (Docker):** spakowany program z bibliotekami; uruchomiona kopia i jej szablon.\n\n- **Kontrakt danych:** warunki, które dane muszą spełniać, zanim pójdą dalej.\n\n- **KSE, PSE:** Krajowy System Elektroenergetyczny; Polskie Sieci Elektroenergetyczne.\n\n- **Lag:** wartość celu sprzed określonego czasu.\n\n- **LLM:** duży model językowy.\n\n- **MAE:** średni błąd bezwzględny.\n\n- **MLflow:** dziennik eksperymentów uczenia maszynowego.\n\n- **MLP:** prosta sieć neuronowa z warstwami ukrytymi.\n\n- **MW, MWh, GWh:** moc; energia (moc × czas); tysiąc MWh.\n\n- **Optuna, TPE:** biblioteka i algorytm do strojenia hiperparametrów."
   },
   {
-   "id": "docs/kompendium/10_ograniczenia_koszty_slowniczek.md#140",
+   "id": "docs/kompendium/10_ograniczenia_koszty_slowniczek.md#142",
    "source": "Kompendium: Ograniczenia, koszty i słowniczek",
    "file": "docs/kompendium/10_ograniczenia_koszty_slowniczek.md",
    "title": "10.5 Słowniczek (wszystkie pojęcia)",
