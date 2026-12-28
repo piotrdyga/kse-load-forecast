@@ -48,6 +48,14 @@ SOURCES = [
         "Kluczowe wnioski z EDA (notebook 01, dane deweloperskie, prognoza pogody)",
     ], "Notatki metodologiczne"),
 ]
+# The compendium (docs/kompendium/, the project explained chapter by chapter): every "## " section
+# of every chapter. The table of contents (00_) has no content of its own.
+SOURCES += [
+    (f"docs/kompendium/{path.name}", None, "Kompendium: " + path.read_text(encoding="utf-8")
+     .splitlines()[0].lstrip("# ").split(". ", 1)[-1])
+    for path in sorted((ROOT / "docs" / "kompendium").glob("[01][0-9]_*.md"))
+    if not path.name.startswith("00_")
+]
 SKIP_SUBSECTIONS = {"Wizja końcowa (ustalenia z 2026-11-30)"}
 
 
@@ -100,6 +108,8 @@ def build() -> list[dict]:
     chunks = []
     for file, wanted, label in SOURCES:
         found = sections((ROOT / file).read_text(encoding="utf-8"))
+        if wanted is None:  # the whole file
+            wanted = list(found)
         missing = [w for w in wanted if w not in found]
         if missing:
             raise SystemExit(f"{file}: sections not found (renamed?): {missing}")

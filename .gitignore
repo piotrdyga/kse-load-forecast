@@ -230,3 +230,6 @@ dbt/target/
 dbt/logs/
 dbt/dbt_packages/
 dbt/.user.yml
+
+# Full compendium with private interview notes (public version is docs/kompendium/)
+docs/kompendium_pelne/

@@ -6,7 +6,7 @@
    "file": "docs/model_explained.md",
    "title": "Co prognozujemy",
    "part": 1,
-   "text": "Model prognozuje, ile mocy będzie potrzebował Krajowy System Elektroenergetyczny (KSE) w każdej\ngodzinie jutrzejszej doby, czyli 24 wartości w megawatach (MW). Prognoza powstaje codziennie około\n10:00 czasu polskiego i jest porównywana z oficjalną prognozą PSE, operatora sieci przesyłowej.\nModel nie prognozuje pogody ani temperatury: korzysta z gotowej prognozy pogody jako jednej\nz informacji wejściowych."
+   "text": "Model prognozuje, ile mocy będzie potrzebował Krajowy System Elektroenergetyczny (KSE) w każdej\ngodzinie jutrzejszej doby, czyli 24 wartości w megawatach (MW). Prognoza powstaje codziennie około\n10:00 czasu polskiego i jest porównywana z oficjalną prognozą PSE, operatora sieci przesyłowej.\nPSE publikuje swoją prognozę na następny dzień około 9:00 dnia poprzedniego, a rzeczywiste\nzapotrzebowanie za każdą godzinę po jej zakończeniu (doba jest rozliczona następnego dnia).\nModel nie prognozuje pogody ani temperatury: korzysta z gotowej prognozy pogody jako jednej\nz informacji wejściowych."
   },
   {
    "id": "docs/model_explained.md#1",
@@ -391,6 +391,742 @@
    "title": "Kluczowe wnioski z EDA (notebook 01, dane deweloperskie, prognoza pogody)",
    "part": 2,
    "text": "- Autokorelacja: lag 168 h = 0,88, lag 48 h = 0,63, lag 336 h = 0,83.\n\n- PSE: MAE ok. 410 MW, największy błąd w południe (ok. 630 MW), latem i w święta; systematycznie zawyża."
+  },
+  {
+   "id": "docs/kompendium/01_dane.md#49",
+   "source": "Kompendium: Dane",
+   "file": "docs/kompendium/01_dane.md",
+   "title": "1.1 Co prognozujemy",
+   "part": 1,
+   "text": "**Zapotrzebowanie na moc w Krajowym Systemie Elektroenergetycznym (KSE)**, czyli ile mocy\nelektrownie w Polsce muszą dostarczać do sieci w danej chwili. Prognozujemy **24 wartości na\njutro**, po jednej na każdą godzinę doby, w megawatach (MW).\n\nDwie jednostki, które łatwo pomylić:\n\n- **Moc (MW)** mówi, ile prądu płynie w danej chwili. Przykład: we wtorek 3 lutego 2026 o 9:00\n  zapotrzebowanie wyniosło 27 604 MW, najwięcej w całej historii naszych danych z lutego.\n\n- **Energia (MWh, GWh)** mówi, ile prądu zużyto przez jakiś czas. Energia = moc × czas. Godzina\n  ze średnią mocą 20 000 MW to 20 000 MWh energii. Cała doba to suma 24 godzin, np. prognoza na\n  29 grudnia 2026: 441,3 GWh (1 GWh = 1000 MWh).\n\nDlatego moc z kwadransów **uśredniamy** (ile średnio płynęło w tej godzinie), a energię\n**sumujemy** (ile razem zużyto).\n\nTypowe wartości: zwykle od ok. 12 000 MW do ok. 25 500 MW (99% godzin). Najniższa godzina\nw danych to 10 596 MW (Poniedziałek Wielkanocny 2025, 5:00 rano), najwyższa 27 604 MW (mroźny\n3 lutego 2026, 9:00). W dzień roboczy w grudniu szczyt wypada średnio koło 16:00, a minimum\nkoło 2:00 w nocy."
+  },
+  {
+   "id": "docs/kompendium/01_dane.md#50",
+   "source": "Kompendium: Dane",
+   "file": "docs/kompendium/01_dane.md",
+   "title": "1.1 Co prognozujemy",
+   "part": 2,
+   "text": "Model **nie prognozuje pogody ani cen prądu**. Pogodę bierze z gotowej prognozy (rozdział 1.4),\na ceny w ogóle go nie interesują.\n\n**Punkt odniesienia** to oficjalna prognoza PSE (Polskie Sieci Elektroenergetyczne, operator\nsystemu przesyłowego). Cały projekt sprowadza się do pytania: czy da się prognozować tak dobrze\njak PSE, mając tylko publiczne dane."
+  },
+  {
+   "id": "docs/kompendium/01_dane.md#51",
+   "source": "Kompendium: Dane",
+   "file": "docs/kompendium/01_dane.md",
+   "title": "1.2 Dane o zapotrzebowaniu: API PSE",
+   "part": 1,
+   "text": "**Źródło:** publiczne API raportów PSE, raport `kse-load`\n(`https://api.raporty.pse.pl/api/kse-load`). Nie wymaga klucza ani rejestracji. API to sposób, w\njaki program pobiera dane z innego serwisu: wysyłamy zapytanie przez internet, dostajemy tabelę\nw formacie JSON.\n\n**Co przychodzi:** jeden wiersz na każde **15 minut** (kwadrans), czyli 96 wierszy na dobę.\nNajważniejsze kolumny:\n\n| kolumna | znaczenie |\n|---|---|\n| `load_actual` | rzeczywiste zapotrzebowanie [MW]: to prognozujemy (nasz „cel”) |\n| `load_fcst` | prognoza PSE [MW]: tylko do porównania |\n| `dtime`, `dtime_utc` | znacznik czasu, czas polski i UTC |\n| `business_date` | doba, do której należy kwadrans |\n\n**Pułapka 1: znacznik czasu to koniec kwadransa.** Wiersz z `dtime_utc` = 10:15 opisuje kwadrans\n10:00–10:15, a nie 10:15–10:30. Gdybyśmy to przeoczyli, cała tabela byłaby przesunięta o 15 minut.\nW kodzie cofamy każdy znacznik o 15 minut, żeby mieć początek kwadransa (`features.py`, funkcja\n`hourly_load`)."
+  },
+  {
+   "id": "docs/kompendium/01_dane.md#52",
+   "source": "Kompendium: Dane",
+   "file": "docs/kompendium/01_dane.md",
+   "title": "1.2 Dane o zapotrzebowaniu: API PSE",
+   "part": 2,
+   "text": "**Pułapka 2: dni zmiany czasu.** Doba z przestawieniem zegarków na czas letni (marzec) ma 23\ngodziny, czyli 92 kwadranse, a doba z powrotem na czas zimowy (październik) ma 25 godzin, czyli\n100 kwadransów. To nie jest błąd danych. Dlatego wszystkie obliczenia robimy na zegarze **UTC**,\nktóry się nie przestawia (każda godzina UTC ma dokładnie 4 kwadranse), a czasu polskiego używamy\ntylko do kalendarza (godzina doby, dzień tygodnia, święta) i do pokazania wyników.\n\n**Pułapka 3: dane dopiero od 14 czerwca 2024.** Wcześniejszych danych w tym raporcie API nie ma.\nTo oznacza krótką historię: dwie zimy (2024/25 i 2025/26), z czego tylko druga była naprawdę\nmroźna. Ma to duże skutki dla modelu (rozdział 3 i 10).\n\n**Pułapka 4: ostatnie dni mogą się jeszcze zmienić.** PSE potrafi poprawiać świeże dane. Przy\nkażdej aktualizacji pobieramy ponownie **3 ostatnie dni** (`REFETCH_DAYS` w `pse.py`), a nie tylko\nbrakujące.\n\n**Pułapka 5: wczorajsza doba o północy bywa niepełna.** Tuż po północy ostatni kwadrans\nwczorajszej doby bywa jeszcze pusty. Dlatego prognozę liczymy rano (o 10:00), a nie o północy."
+  },
+  {
+   "id": "docs/kompendium/01_dane.md#53",
+   "source": "Kompendium: Dane",
+   "file": "docs/kompendium/01_dane.md",
+   "title": "1.2 Dane o zapotrzebowaniu: API PSE",
+   "part": 3,
+   "text": "**Prognoza PSE (`load_fcst`) nigdy nie jest cechą modelu.** Byłoby to „ściąganie”: model nauczyłby\nsię powtarzać PSE, a my chcemy sprawdzić, czy umiemy prognozować samodzielnie. PSE publikuje swoją\nprognozę na jutro około 9:00 dnia poprzedniego.\n\n**Pobieranie przyrostowe.** Pierwsze pobranie całej historii to ok. 900 zapytań (jedno na dobę),\ntrwa kilka minut. Kolejne dociągają tylko brakujące dni. Przy chwilowych błędach serwera zapytanie\njest ponawiane do 5 razy z rosnącym odstępem."
+  },
+  {
+   "id": "docs/kompendium/01_dane.md#54",
+   "source": "Kompendium: Dane",
+   "file": "docs/kompendium/01_dane.md",
+   "title": "1.3 Kontrola jakości danych (kontrakt danych)",
+   "part": 1,
+   "text": "Zanim dane trafią dalej, funkcja `validate_load` sprawdza:\n\n- czy nie ma zdublowanych znaczników czasu,\n\n- czy nie ma pustych wartości zapotrzebowania i prognozy PSE,\n\n- czy nie brakuje żadnej doby,\n\n- czy każda doba ma 96 kwadransów (albo 92 / 100 w dni zmiany czasu).\n\nJeśli coś się nie zgadza, **cały proces się zatrzymuje** z opisem problemu.\n\n**Dlaczego zatrzymanie, a nie naprawa po cichu:** model uczony na danych z dziurą albo z\npodwójnymi wierszami dałby gorszą prognozę, a nikt by tego nie zauważył. Zatrzymanie jest widoczne\nod razu, a dzień bez nowej prognozy jest mniej szkodliwy niż prognoza z błędnych danych. To samo\npodejście stosuje się w firmach i nazywa „kontraktem danych”: umową, jak dane mają wyglądać.\n\nW całej historii danych nie znaleźliśmy braków ani duplikatów. Wszystkie doby z 92 lub 100\nkwadransami to dni zmiany czasu."
+  },
+  {
+   "id": "docs/kompendium/01_dane.md#55",
+   "source": "Kompendium: Dane",
+   "file": "docs/kompendium/01_dane.md",
+   "title": "1.4 Kwadranse zamieniamy na godziny",
+   "part": 1,
+   "text": "Prognozujemy godziny, więc 4 kwadranse jednej godziny UTC uśredniamy (średnia moc w tej godzinie).\nDalej w projekcie **1 wiersz = 1 godzina UTC**.\n\nDlaczego godziny, a nie kwadranse: porównanie z PSE i strona pokazują godziny, a prognoza\nkwadransowa miałaby 4 razy więcej wartości przy podobnej treści. Szczegóły w obrębie godziny nie\nbyły celem projektu."
+  },
+  {
+   "id": "docs/kompendium/01_dane.md#56",
+   "source": "Kompendium: Dane",
+   "file": "docs/kompendium/01_dane.md",
+   "title": "1.5 Pogoda: Open-Meteo i trzy rodzaje danych",
+   "part": 1,
+   "text": "Pogoda bardzo zmienia zapotrzebowanie: zimą ogrzewanie (pompy ciepła, grzejniki elektryczne),\nlatem klimatyzacja, a w słoneczne dni panele fotowoltaiczne na dachach, które produkują prąd na\nmiejscu, więc z sieci płynie mniej.\n\n**Źródło:** Open-Meteo, darmowy serwis z danymi pogodowymi (licencja CC BY 4.0). Pobieramy\n6 zmiennych co godzinę:\n\n| zmienna | znaczenie | po co modelowi |\n|---|---|---|\n| `temperature_2m` | temperatura powietrza [°C] | ogrzewanie i klimatyzacja |\n| `apparent_temperature` | temperatura odczuwalna [°C] | uwzględnia wiatr i wilgotność |\n| `shortwave_radiation` | nasłonecznienie [W/m²] | fotowoltaika, oświetlenie |\n| `cloud_cover` | zachmurzenie [%] | j.w. |\n| `wind_speed_10m` | wiatr [km/h] | wychładzanie budynków |\n| `precipitation` | opad [mm] | słaby wpływ, zostawiony do sprawdzenia |"
+  },
+  {
+   "id": "docs/kompendium/01_dane.md#57",
+   "source": "Kompendium: Dane",
+   "file": "docs/kompendium/01_dane.md",
+   "title": "1.5 Pogoda: Open-Meteo i trzy rodzaje danych › Najważniejsza decyzja: uczymy na prognozie pogody, a nie na prawdziwej pogodzie",
+   "part": 1,
+   "text": "Open-Meteo daje trzy rodzaje danych:\n\n1. **Pogoda faktyczna** (archiwum): co naprawdę było.\n2. **Archiwalne prognozy pogody** (Previous Runs API): co model pogodowy przewidywał na daną\n   godzinę z wyprzedzeniem, np. 2 dni wcześniej.\n3. **Najnowsza prognoza** (Forecast API): prognoza na dziś i jutro, używana w codziennym działaniu.\n\n**Na czym uczymy i oceniamy model: na archiwalnych prognozach (2).** Powód: w chwili liczenia\nprognozy na jutro prawdziwej pogody na jutro nikt nie zna, znamy tylko jej prognozę. Gdyby model\nuczył się na pogodzie faktycznej, w testach dostawałby informację, której w praktyce nigdy nie\nbędzie miał, i wyglądałby lepiej, niż jest naprawdę. Takie „podglądanie przyszłości” nazywa się\n**data leakage** (wyciek danych) i jest jednym z najczęstszych błędów w prognozowaniu.\n\nIle to kosztuje: walidacja na pogodzie faktycznej dała średni błąd ok. 434 MW, a na prognozie\npogody ok. 438 MW, czyli prawdziwa niepewność pogody kosztuje tylko ok. 5 MW (sieć neuronowa\ntraci ok. 17 MW, XGBoost ok. 5 MW). Dzięki temu porównanie z PSE jest uczciwe, bo PSE też zna\ntylko prognozę pogody."
+  },
+  {
+   "id": "docs/kompendium/01_dane.md#58",
+   "source": "Kompendium: Dane",
+   "file": "docs/kompendium/01_dane.md",
+   "title": "1.5 Pogoda: Open-Meteo i trzy rodzaje danych › Najważniejsza decyzja: uczymy na prognozie pogody, a nie na prawdziwej pogodzie",
+   "part": 2,
+   "text": "**Odrzucona alternatywa:** uczyć na pogodzie faktycznej, a w produkcji podawać prognozę. Wynik\nw testach byłby optymistyczny, a model nauczyłby się ufać pogodzie bardziej, niż powinien."
+  },
+  {
+   "id": "docs/kompendium/01_dane.md#59",
+   "source": "Kompendium: Dane",
+   "file": "docs/kompendium/01_dane.md",
+   "title": "1.5 Pogoda: Open-Meteo i trzy rodzaje danych › Jak daleko w przód: 48 godzin",
+   "part": 1,
+   "text": "Bierzemy wartość przewidzianą **48 godzin wcześniej** (`previous_day2`). Prognozę na jutro robimy\ndziś rano, więc dla późnych godzin jutra prawdziwe wyprzedzenie to ok. 40 godzin, a dla wczesnych\nok. 14–20. 48 h to wariant ostrożny: nieco gorsza pogoda niż w rzeczywistości, więc wynik testu\nraczej nie jest zawyżony. Wariant 24 h dawałby modelowi lepszą pogodę, niż będzie miał naprawdę."
+  },
+  {
+   "id": "docs/kompendium/01_dane.md#60",
+   "source": "Kompendium: Dane",
+   "file": "docs/kompendium/01_dane.md",
+   "title": "1.5 Pogoda: Open-Meteo i trzy rodzaje danych › Przypięty model pogodowy: ECMWF",
+   "part": 1,
+   "text": "Prognozy pogody liczą różne ośrodki. Domyślne ustawienie Open-Meteo („best match”) samo wybiera i\nmiesza modele, a jego wybór zmienia się w czasie (sprawdzone: w 2024 r. był to ECMWF, w 2025 r. już\nnie). Dla modelu oznaczałoby to, że te same liczby w różnych latach znaczą coś trochę innego.\nDlatego przypinamy jeden model: **ECMWF IFS 0,25°** (`ecmwf_ifs025`), europejski ośrodek prognoz\nśrednioterminowych. Ma archiwum prognoz od początku danych PSE i jest dostępny także w zwykłej\nprognozie na jutro.\n\n**Model zapasowy.** W archiwum brakowało zachmurzenia z ECMWF 0,25° w dniach 17–22 kwietnia 2026\n(129 godzin we wszystkich miastach). Uzupełnia je ten sam ECMWF w wyższej rozdzielczości (9 km,\n`ecmwf_ifs`), też z wyprzedzeniem 48 h. Sprawdzone na Warszawie (luty–kwiecień 2026): zgodność z\nmodelem głównym 0,76 (korelacja), błąd wobec faktycznego zachmurzenia 21,7 pp, czyli punktu\nprocentowego (model główny 24,0 pp). Odrzucona alternatywa: łatać dziury pogodą faktyczną. To\nbyłby znowu wyciek danych."
+  },
+  {
+   "id": "docs/kompendium/01_dane.md#61",
+   "source": "Kompendium: Dane",
+   "file": "docs/kompendium/01_dane.md",
+   "title": "1.5 Pogoda: Open-Meteo i trzy rodzaje danych › Jak dokładna jest prognoza pogody",
+   "part": 1,
+   "text": "Średni błąd prognozy temperatury (średnia z 16 miast, dane do 31.08.2026):\n\n- cały rok: 0,53 °C, zima: 0,61 °C,\n\n- przy mrozie poniżej −5 °C: ok. 0,9 °C, a prognoza jest wtedy średnio ok. 0,6 °C za zimna,\n\n- dla samej Warszawy: 0,94 °C (prognoza na 24 h: 0,73 °C, na 7 dni: 2,62 °C).\n\nŚrednia z wielu miast jest dokładniejsza niż jedno miasto, bo błędy w różnych miejscach częściowo\nsię znoszą. Najsłabiej prognozowane jest zachmurzenie (korelacja z rzeczywistym 0,81, prognoza\nzaniża je średnio o ok. 11 pp)."
+  },
+  {
+   "id": "docs/kompendium/01_dane.md#62",
+   "source": "Kompendium: Dane",
+   "file": "docs/kompendium/01_dane.md",
+   "title": "1.6 Pogoda dla całej Polski: 16 miast z wagami",
+   "part": 1,
+   "text": "Model potrzebuje jednej liczby na godzinę, np. jednej temperatury „dla Polski”. Liczymy ją jako\n**średnią ważoną z 16 stolic województw** (gdy stolice są dwie, większe miasto: Bydgoszcz, Zielona\nGóra).\n\n**Waga = zużycie prądu w województwie bez sektora energetycznego** (dane GUS, Bank Danych\nLokalnych, rok 2025). Sektor energetyczny to elektrownie (głównie ich potrzeby własne) i górnictwo.\nWyłączamy go, bo pracuje w trybie ciągłym, a jego zużycie zależy od zapotrzebowania całego kraju,\na nie od pogody w regionie, w którym stoi. Gdybyśmy go zostawili, pogoda na Śląsku (kopalnie) czy\nw łódzkim (elektrownia Bełchatów) liczyłaby się więcej, niż naprawdę wpływa na zapotrzebowanie.\nSamo zużycie elektrowni i kopalń nadal jest w prognozowanym zapotrzebowaniu, tylko nie podbija\nwagi pogody.\n\nNajwiększe wagi: Warszawa 17,6%, Katowice 14,1%, Kraków 8,7%, Poznań 8,6%, Wrocław 8,5%.\nNajmniejsze: Zielona Góra i Olsztyn po 2,6%, Białystok 2,3%.\n\n**Jak to wybraliśmy (eksperyment z 2 grudnia 2026, średni błąd w walidacji):**"
+  },
+  {
+   "id": "docs/kompendium/01_dane.md#63",
+   "source": "Kompendium: Dane",
+   "file": "docs/kompendium/01_dane.md",
+   "title": "1.6 Pogoda dla całej Polski: 16 miast z wagami",
+   "part": 2,
+   "text": "| wariant | średni błąd [MW] |\n|---|---|\n| 8 największych miast, waga = ludność miasta (pierwsza wersja) | 442,2 |\n| 16 stolic, waga = ludność województwa | 438,8 |\n| 16 stolic, waga = zużycie prądu ogółem | 439,0 |\n| 16 stolic, waga = zużycie bez sektora energetycznego (wybrany) | 435,7 |\n\nSprawdzenie wybranego wariantu na 3 różnych ziarnach losowości: 439,4 wobec 444,6 MW dla 8 miast,\nlepszy przy każdym ziarnie. Zysk jest poza zimą (ok. 9 MW), a zimą różnica mieści się w szumie.\nCo to jest szum i ziarno losowości, wyjaśnia rozdział 4.\n\n**Godzina bez kompletu miast jest pomijana.** Gdyby brakowało np. Warszawy, średnia z pozostałych\n15 miast po cichu zmieniłaby znaczenie (inne wagi). Lepiej taką godzinę pominąć i to zauważyć.\nW gotowej tabeli cech nie brakuje żadnej godziny.\n\nWagi warto aktualizować raz w roku, po nowej publikacji GUS. Zmieniają się powoli.\n\n**Świadomie nie sprawdzone:** wagi tylko z gospodarstw domowych i usług. Mogłyby być trafniejsze,\nale przy krótkiej historii łatwo „dopasować wagi do testu”, czyli wybrać wariant, który wygrał\nprzypadkiem."
+  },
+  {
+   "id": "docs/kompendium/01_dane.md#64",
+   "source": "Kompendium: Dane",
+   "file": "docs/kompendium/01_dane.md",
+   "title": "1.7 Gdzie leżą dane",
+   "part": 1,
+   "text": "- **Na komputerze:** folder `data/` (nie jest w repozytorium, bo to duże pliki, które da się\n  odtworzyć poleceniami `python -m kse_forecast update-data` i `build-features`). Format parquet:\n  kolumnowy, skompresowany, szybki do czytania.\n\n- **W chmurze:** prywatny bucket Google Cloud Storage. Od 27 grudnia 2026 to on jest źródłem\n  prawdy dla danych i historii prognoz, bo codzienny przebieg działa w chmurze.\n\n- **W BigQuery (baza danych w chmurze):** zbiór `kse_raw` z tabelami 1:1 z plikami:\n  `pse_load` (kwadranse PSE), `weather_forecast_cities` i `weather_actual_cities` (pogoda dla\n  każdego miasta), `forecasts` (wszystkie nasze prognozy). Z nich dbt buduje tabele, z których\n  czyta strona (rozdział 7)."
+  },
+  {
+   "id": "docs/kompendium/01_dane.md#65",
+   "source": "Kompendium: Dane",
+   "file": "docs/kompendium/01_dane.md",
+   "title": "Pojęcia z tego rozdziału",
+   "part": 1,
+   "text": "- **KSE:** Krajowy System Elektroenergetyczny, cała sieć elektroenergetyczna w Polsce.\n\n- **PSE:** Polskie Sieci Elektroenergetyczne, operator sieci przesyłowej; publikuje dane i\n  własną prognozę.\n\n- **MW / MWh / GWh:** moc / energia (moc × czas) / tysiąc MWh.\n\n- **API:** sposób pobierania danych przez program z innego serwisu.\n\n- **UTC:** uniwersalny czas, bez zmiany na letni i zimowy.\n\n- **Kontrakt danych:** zestaw warunków, które dane muszą spełniać, zanim pójdą dalej.\n\n- **Data leakage (wyciek danych):** użycie w modelu informacji, której w chwili prognozy nie\n  byłoby. Daje zbyt dobre wyniki w testach.\n\n- **ECMWF:** Europejskie Centrum Prognoz Średnioterminowych, autor modelu pogodowego, którego\n  prognozy bierzemy.\n\n- **Średnia ważona:** średnia, w której jedne wartości liczą się bardziej niż inne (tu: miasta\n  z większym zużyciem prądu)."
+  },
+  {
+   "id": "docs/kompendium/02_cechy.md#66",
+   "source": "Kompendium: Cechy: z jakich informacji korzysta model",
+   "file": "docs/kompendium/02_cechy.md",
+   "title": "2.1 Kalendarz (5 cech)",
+   "part": 1,
+   "text": "| cecha | znaczenie |\n|---|---|\n| `hour` | godzina doby, 0–23, czas polski |\n| `dayofweek` | dzień tygodnia, 0 = poniedziałek, 6 = niedziela |\n| `month` | miesiąc, 1–12 |\n| `is_weekend` | 1 w sobotę i niedzielę |\n| `is_holiday` | 1 w święto ustawowe (biblioteka `holidays`, kalendarz polski) |\n\n**Dlaczego w czasie polskim:** ludzie żyją według lokalnego zegara. Praca zaczyna się o 8:00\nczasu polskiego, a nie UTC, więc po zmianie czasu poranny wzrost zapotrzebowania przesuwa się\nw UTC o godzinę.\n\nKalendarz to najważniejsza grupa (rozdział 2.6): w nocy, w weekendy i w święta zużycie jest dużo\nniższe niż w dzień roboczy."
+  },
+  {
+   "id": "docs/kompendium/02_cechy.md#67",
+   "source": "Kompendium: Cechy: z jakich informacji korzysta model",
+   "file": "docs/kompendium/02_cechy.md",
+   "title": "2.2 Dni nietypowe (2 cechy)",
+   "part": 1,
+   "text": "| cecha | znaczenie |\n|---|---|\n| `is_bridge_day` | dzień mostowy: dzień roboczy, który ma dzień wolny i przed sobą, i po sobie |\n| `is_christmas_period` | okres 24 grudnia – 6 stycznia |\n\nPrzykład dnia mostowego: piątek po Bożym Ciele (święto w czwartek, w sobotę weekend). Wiele osób\nbierze wtedy urlop, więc zapotrzebowanie jest niższe niż w zwykły piątek. EDA (analiza danych,\nnotebook 01) pokazała, że dni mostowe i okres świąteczny mają zapotrzebowanie niższe o 9–22%, a\nświęto w dzień roboczy średnio o 23%. Te cechy dodaliśmy właśnie na podstawie tej analizy.\n\n**Uczciwie:** dni nietypowych jest w danych mało (np. kilka dni mostowych w roku), więc model\ndalej myli się w nie bardziej niż PSE (rozdział 4)."
+  },
+  {
+   "id": "docs/kompendium/02_cechy.md#68",
+   "source": "Kompendium: Cechy: z jakich informacji korzysta model",
+   "file": "docs/kompendium/02_cechy.md",
+   "title": "2.3 Pogoda (8 cech)",
+   "part": 1,
+   "text": "Sześć zmiennych z prognozy pogody (temperatura, temperatura odczuwalna, nasłonecznienie,\nzachmurzenie, wiatr, opad; rozdział 1.5) i dwie cechy pomocnicze:\n\n- `heating_degrees` = max(0, 15 °C − temperatura): **o ile stopni jest zimniej niż 15 °C**.\n  Powyżej 15 °C wynosi 0. Przykład: przy −5 °C wynosi 20.\n\n- `cooling_degrees` = max(0, temperatura − 21 °C): **o ile stopni jest cieplej niż 21 °C**.\n\n**Dlaczego takie cechy:** zależność zapotrzebowania od temperatury ma kształt litery U. Przy\nzimnie rośnie (ogrzewanie), przy upale też (klimatyzacja), a pomiędzy prawie się nie zmienia.\nZwykła temperatura jako jedna liczba tego nie oddaje, a dwie cechy „ile poniżej progu” i „ile\npowyżej progu” dają modelowi gotowe ramiona litery U. EDA zmierzyła, że poniżej 15 °C\nzapotrzebowanie rośnie o ok. **230 MW na każdy stopień** (aż do −10 °C), a powyżej 21 °C o ok.\n290 MW na stopień (ale to tylko 57 dni roboczych, więc ta liczba jest mniej pewna)."
+  },
+  {
+   "id": "docs/kompendium/02_cechy.md#69",
+   "source": "Kompendium: Cechy: z jakich informacji korzysta model",
+   "file": "docs/kompendium/02_cechy.md",
+   "title": "2.3 Pogoda (8 cech)",
+   "part": 2,
+   "text": "**Skąd progi 15 °C i 21 °C:** ze standardu Eurostatu dla stopniodni grzania i chłodzenia\n(HDD/CDD). Eurostat ma osobny próg i bazę, a jego wzór ma skok przy progu, więc używamy ciągłej\nwersji max(0, …) z jedną wartością. **Decyzja (2 grudnia 2026): progów nie dopasowujemy do\ndanych.** Standard ma uznane źródło, a przy krótkiej historii dopasowane progi łatwo „wygrałyby\nprzypadkiem”. Wcześniejsza wersja EDA szukała najlepszych progów, ale ten krok usunęliśmy."
+  },
+  {
+   "id": "docs/kompendium/02_cechy.md#70",
+   "source": "Kompendium: Cechy: z jakich informacji korzysta model",
+   "file": "docs/kompendium/02_cechy.md",
+   "title": "2.4 Zapotrzebowanie z przeszłości (3 cechy, tzw. lagi)",
+   "part": 1,
+   "text": "| cecha | znaczenie |\n|---|---|\n| `load_lag_48h` | zapotrzebowanie o tej samej godzinie **2 dni wcześniej** |\n| `load_lag_168h` | zapotrzebowanie o tej samej godzinie **tydzień wcześniej** |\n| `load_mean_7d` | średnie zapotrzebowanie z 7 dni, kończących się 48 h wcześniej |\n\n**Lag** (z ang. opóźnienie) to wartość celu sprzed określonego czasu. To najprostszy sposób, żeby\nmodel „pamiętał” niedawny poziom zapotrzebowania.\n\n**Dlaczego najkrótszy lag to 48 h, a nie 24 h:** prognozę na jutro liczymy dziś rano. Dla godziny\njutro o 20:00 wartość sprzed 24 h to dziś o 20:00, a tej jeszcze nie znamy. Wartość sprzed 48 h\n(wczoraj o 20:00) już znamy. Lag 24 h byłby więc wyciekiem danych.\n\n**Dlaczego tydzień:** zapotrzebowanie ma silny rytm tygodniowy. Korelacja z wartością sprzed\ntygodnia wynosi 0,88, sprzed 2 dni 0,63, sprzed 2 tygodni 0,83 (EDA). Lag 168 h to też podstawa\n**prognozy naiwnej** („tyle, co tydzień temu”), z którą porównujemy model."
+  },
+  {
+   "id": "docs/kompendium/02_cechy.md#71",
+   "source": "Kompendium: Cechy: z jakich informacji korzysta model",
+   "file": "docs/kompendium/02_cechy.md",
+   "title": "2.4 Zapotrzebowanie z przeszłości (3 cechy, tzw. lagi)",
+   "part": 2,
+   "text": "**Pułapka lagu tygodniowego (sprawdzone 3 grudnia 2026):** gdy tydzień wcześniej było święto, lag\npodpowiada za niski poziom. Zwykłe dni, dla których lag 168 h trafia w dzień nietypowy (456\ngodzin), mają średni błąd 831 MW (PSE 380 MW), a model zaniża w nich o ok. 590 MW. Kosztuje to ok.\n20 MW całego średniego błędu. **Odrzucona poprawka:** „czysty lag” (gdy tydzień temu był dzień\nnietypowy, weź dzień sprzed 2 lub 3 tygodni). W samej grupie błąd spadał z 831 do 600 MW, ale\nmodel tracił w innych godzinach i stawał się niestabilny: wynik na 3 ziarnach 436,7 ±10,1 MW wobec\n439,4 ±1,1, czyli gorzej przy 2 z 3 ziaren. Kryterium przyjęcia (poprawa większa niż szum)\nnie zostało spełnione, więc zwykłe lagi zostały.\n\n**Lagi liczymy przed złączeniem z pogodą**, na ciągłym szeregu godzin, i kod sprawdza, czy nie ma\ndziur. Lag to przesunięcie o N wierszy, więc jedna brakująca godzina przesunęłaby wszystkie\nkolejne wartości."
+  },
+  {
+   "id": "docs/kompendium/02_cechy.md#72",
+   "source": "Kompendium: Cechy: z jakich informacji korzysta model",
+   "file": "docs/kompendium/02_cechy.md",
+   "title": "2.5 Bezwładność cieplna (1 cecha)",
+   "part": 1,
+   "text": "`heating_degrees_mean_72h`: średnia wartość `heating_degrees` z ostatnich **72 godzin**.\n\n**Intuicja:** budynki wychładzają się powoli. Pierwszy mroźny dzień po ciepłym tygodniu kosztuje\nmniej prądu niż piąty mroźny dzień z rzędu przy tej samej temperaturze, bo ściany i woda\nw instalacjach są już wychłodzone.\n\n**Wynik (eksperyment 1 grudnia 2026):** średni błąd w walidacji 455 → 444 MW, zima 626 → 551 MW,\nmróz poniżej −5 °C 888 → 674 MW. **Odrzucone alternatywy:** zwykła średnia temperatura z 24 h\ni 72 h (459 MW): pomagała zimą, ale szkodziła w reszcie roku. Stopnie grzania są latem równe 0,\nwięc ta cecha działa tylko wtedy, gdy jest zimno.\n\nOkno jest liczone po czasie (72 h), a nie po liczbie wierszy, bo w tabeli pogody mogłaby być\ndziura. Jeśli w oknie jest mniej niż połowa godzin, cecha jest pusta, a nie zgadywana. Każda\nwartość pogody w oknie to prognoza wydana z wyprzedzeniem, więc nie ma wycieku danych."
+  },
+  {
+   "id": "docs/kompendium/02_cechy.md#73",
+   "source": "Kompendium: Cechy: z jakich informacji korzysta model",
+   "file": "docs/kompendium/02_cechy.md",
+   "title": "2.6 Co najbardziej wpływa na prognozę (ważność cech)",
+   "part": 1,
+   "text": "Zmierzyliśmy to metodą **permutation importance** (ważność przez przemieszanie): bierzemy gotowy\nmodel, losowo mieszamy wartości jednej grupy cech (np. temperaturę z różnych godzin) i patrzymy,\no ile rośnie średni błąd. Im większy wzrost, tym ważniejsza grupa. Wynik (model końcowy, 4\nmiesiące walidacji):\n\n| grupa | wzrost średniego błędu [MW] |\n|---|---|\n| kalendarz | ok. 1430 |\n| zapotrzebowanie sprzed tygodnia | ok. 670 |\n| zapotrzebowanie sprzed 2 dni | ok. 310 |\n| święta | ok. 255 |\n| temperatura | ok. 150 |\n| nasłonecznienie i zachmurzenie | ok. 150 |\n| średnie zapotrzebowanie z 7 dni | ok. 90 |\n| wiatr i opad | ok. 25 |\n| bezwładność cieplna | ok. 23 (w styczniu ok. 65, latem i jesienią ok. 0) |\n\n**Dlaczego temperatura wypada tak nisko**, choć wiadomo, że jest ważna: zapotrzebowanie sprzed\n2 dni i tygodnia już częściowo „zawiera” pogodę z tamtych dni. Model potrzebuje temperatury\ngłównie do tego, żeby wiedzieć, o ile jutro będzie inaczej niż wtedy."
+  },
+  {
+   "id": "docs/kompendium/02_cechy.md#74",
+   "source": "Kompendium: Cechy: z jakich informacji korzysta model",
+   "file": "docs/kompendium/02_cechy.md",
+   "title": "2.6 Co najbardziej wpływa na prognozę (ważność cech)",
+   "part": 2,
+   "text": "**Wiatr i opad** mają mały wpływ i są kandydatem do usunięcia. Reguła na przyszłość (ustalona\nz góry): grupa cech zostaje, jeśli obniża średni błąd, a przy remisie wybieramy prostszy wariant.\nTego eksperymentu (tzw. ablacji) jeszcze nie zrobiliśmy."
+  },
+  {
+   "id": "docs/kompendium/02_cechy.md#75",
+   "source": "Kompendium: Cechy: z jakich informacji korzysta model",
+   "file": "docs/kompendium/02_cechy.md",
+   "title": "2.7 Ta sama funkcja w treningu i w prognozie",
+   "part": 1,
+   "text": "Prognoza na jutro (`build_forecast_features`) korzysta z tych samych funkcji co budowa tabeli do\ntreningu. Test w repozytorium sprawdza, że dla tej samej godziny obie drogi dają identyczne cechy.\n**Dlaczego to ważne:** częsty błąd w produkcji to „training-serving skew”, czyli cechy liczone\ninaczej w treningu i w działaniu. Model dostaje wtedy dane, których nie zna, i myli się bez\nwidocznej przyczyny."
+  },
+  {
+   "id": "docs/kompendium/02_cechy.md#76",
+   "source": "Kompendium: Cechy: z jakich informacji korzysta model",
+   "file": "docs/kompendium/02_cechy.md",
+   "title": "Pojęcia z tego rozdziału",
+   "part": 1,
+   "text": "- **Cecha (feature):** jedna informacja wejściowa modelu.\n\n- **Lag:** wartość celu sprzed określonego czasu.\n\n- **Stopnie grzania / chłodzenia (HDD/CDD):** o ile temperatura jest poniżej / powyżej progu.\n\n- **Prognoza naiwna:** najprostsza prognoza, tu „tyle, co tydzień temu”; punkt odniesienia.\n\n- **Permutation importance:** ważność cechy mierzona wzrostem błędu po jej przemieszaniu.\n\n- **Ablacja:** sprawdzenie modelu bez jednej grupy cech, żeby zobaczyć, czy jest potrzebna.\n\n- **Training-serving skew:** różnica między cechami w treningu i w działaniu modelu."
+  },
+  {
+   "id": "docs/kompendium/03_modele.md#77",
+   "source": "Kompendium: Modele",
+   "file": "docs/kompendium/03_modele.md",
+   "title": "3.1 Kandydaci",
+   "part": 1,
+   "text": "Wszyscy kandydaci dostają te same 19 cech i mają ten sam interfejs (`fit` do uczenia, `predict`\ndo prognozy, jak w bibliotece scikit-learn), więc walidacja traktuje ich jednakowo.\n\n| model | jak działa | wynik w walidacji [MW] |\n|---|---|---|\n| prognoza naiwna | „tyle, co tydzień temu o tej godzinie” | 990 |\n| las losowy | setki niezależnych drzew decyzyjnych, wynik to ich średnia | 564 |\n| XGBoost | drzewa budowane po kolei, każde poprawia błędy poprzednich | 520 |\n| sieć neuronowa (MLP) | warstwy prostych obliczeń, uczone spadkiem gradientu | 477 |\n| **średnia trzech modeli (wybrany)** | sieć (dwa warianty) + XGBoost | **438** (po dalszych ulepszeniach 419) |\n| PSE | oficjalna prognoza | 433 |\n\nLiczby z walidacji z 2 grudnia 2026, ziarno 42 (wyjaśnienie w rozdziale 4). Średni błąd to MAE:\no ile megawatów średnio myli się prognoza w jednej godzinie.\n\n**Drzewo decyzyjne** to seria pytań tak/nie, np. „czy jest weekend?”, „czy temperatura < 2 °C?”,\nna końcu której jest prognoza. Jedno drzewo jest słabe, ale wiele drzew razem jest mocne."
+  },
+  {
+   "id": "docs/kompendium/03_modele.md#78",
+   "source": "Kompendium: Modele",
+   "file": "docs/kompendium/03_modele.md",
+   "title": "3.1 Kandydaci",
+   "part": 2,
+   "text": "**Las losowy** (bagging): każde drzewo uczy się na losowej części danych i losowej części cech,\nwięc drzewa różnią się od siebie, a średnia ich odpowiedzi jest stabilna.\n\n**XGBoost** (boosting): pierwsze drzewo robi prostą prognozę, drugie uczy się poprawiać jego\nbłędy, trzecie błędy dwóch pierwszych i tak dalej, do 1400 drzew. Ustawiony tak, żeby minimalizował\nbłąd bezwzględny, czyli dokładnie naszą miarę (MAE).\n\n**Sieć neuronowa (MLP, perceptron wielowarstwowy):** wejścia przechodzą przez dwie warstwy\nukryte (128 i 64 „neuronów”), z których każda liczy ważone sumy i prostą nieliniowość. Wagi są\ndobierane tak, żeby błąd na danych treningowych był jak najmniejszy.\n\n**Odrzucone wcześniej:** LightGBM i regresja liniowa (ridge). Usunięte 30 listopada 2026, bo nie\nwnosiły nic ponad trzy wybrane rodziny. Są w historii repozytorium. Większych sieci (LSTM,\ntransformery, N-BEATS) nie testowaliśmy (rozdział 3.4)."
+  },
+  {
+   "id": "docs/kompendium/03_modele.md#79",
+   "source": "Kompendium: Modele",
+   "file": "docs/kompendium/03_modele.md",
+   "title": "3.2 Jak zbudowana jest sieć",
+   "part": 1,
+   "text": "- **Embeddingi kalendarza.** Godzina, dzień tygodnia i miesiąc to kategorie, a nie liczby:\n  godzina 23 nie jest „23 razy większa” od godziny 1, a 23:00 sąsiaduje z 0:00. Każda kategoria\n  dostaje więc wyuczony wektor kilku liczb (embedding): godzina 4 liczby, dzień tygodnia 3,\n  miesiąc 4. Sieć sama odkrywa, które godziny czy miesiące są do siebie podobne. Pomysł z pracy\n  Guo i Berkhahn (2016).\n\n- **Standaryzacja wejść.** Każda cecha liczbowa jest przeliczana na skalę „średnia 0, odchylenie\n  1”. Bez tego zapotrzebowanie (ok. 20 000) zagłuszyłoby zachmurzenie (0–100).\n\n- **Funkcja straty L1**, czyli sieć minimalizuje błąd bezwzględny, tak jak nasza miara.\n\n- **Optymalizator AdamW**, dropout 0,05 (losowe wyłączanie części neuronów w treningu, chroni\n  przed uczeniem się na pamięć), paczki po 256 przykładów.\n\n- **Early stopping (wczesne zatrzymanie):** ostatnie 28 dni danych treningowych są odkładane do\n  sprawdzania. Gdy przez 15 epok (przejść przez dane) błąd na nich nie spada, trening się kończy\n  (najwyżej 200 epok). Te 28 dni to najnowsze dni treningu, a nie losowe, bo w szeregach\n  czasowych sprawdzamy zawsze na przyszłości."
+  },
+  {
+   "id": "docs/kompendium/03_modele.md#80",
+   "source": "Kompendium: Modele",
+   "file": "docs/kompendium/03_modele.md",
+   "title": "3.2 Jak zbudowana jest sieć",
+   "part": 2,
+   "text": "- **Powtarzalność:** przy tym samym ziarnie losowości wynik jest identyczny."
+  },
+  {
+   "id": "docs/kompendium/03_modele.md#81",
+   "source": "Kompendium: Modele",
+   "file": "docs/kompendium/03_modele.md",
+   "title": "3.3 Cel względny: prognoza „o ile procent inaczej niż ostatnio”",
+   "part": 1,
+   "text": "Model może prognozować zapotrzebowanie wprost w MW albo **względem średniej z ostatnich 7 dni**:\n`zapotrzebowanie / load_mean_7d`. Przykład: średnia z tygodnia to 20 000 MW, a model mówi 1,08,\nwięc prognoza to 21 600 MW.\n\n**Dlaczego to pomaga:** drzewa decyzyjne nie umieją wyjść poza zakres wartości z treningu. Jeśli\nogólny poziom zapotrzebowania wzrośnie (np. silny mróz), drzewo w MW utknie na najwyższej\nwartości, jaką widziało. W wersji względnej uczy się proporcji, które są podobne w różnych\nokresach. W walidacji cel względny poprawił sieć o ok. 9 MW, XGBoost o ok. 12 MW i zmniejszył\nsystematyczne zaniżanie drzew.\n\n**Sprawdzone 26 grudnia 2026:** prostsza średnia bez celu względnego (sieć + XGBoost, oba w MW)\ndała średnio 447,8 ±14,5 MW wobec 431,6 MW dla wybranego modelu, głównie przez zimę (587 wobec\n536 MW). Uwaga: to porównanie zmieniało naraz cel i liczbę sieci, więc nie pokazuje, ile daje sam\ncel względny."
+  },
+  {
+   "id": "docs/kompendium/03_modele.md#82",
+   "source": "Kompendium: Modele",
+   "file": "docs/kompendium/03_modele.md",
+   "title": "3.4 Wybrany model: średnia z trzech modeli i z pięciu ziaren",
+   "part": 1,
+   "text": "Końcowa prognoza to średnia z:\n\n1. sieci neuronowej z celem w MW,\n2. sieci neuronowej z celem względnym,\n3. XGBoost z celem względnym.\n\nTaka średnia kilku modeli nazywa się **ensemble** (zespół). **Dlaczego działa:** sieć i XGBoost\nmylą się w różnych miejscach (np. sieć lepiej radzi sobie z mrozem, XGBoost jesienią), więc\nuśrednienie częściowo znosi ich błędy. Ensemble jest ok. 30 MW lepszy od najlepszego składnika.\n\n**Pięć ziaren losowości.** Ziarno (seed) to liczba, od której zaczyna się losowanie, np.\npoczątkowych wag sieci. Pojedyncza sieć z innym ziarnem daje trochę inne prognozy: średni błąd\ncałej walidacji skakał od 425 do 442 MW. Dlatego każdy z trzech składników uczymy na 5 ziarnach\n(42–46) i uśredniamy, razem **15 modeli**. Wynik (26 grudnia 2026, 3 powtórzenia na rozłącznych\nziarnach):\n\n| wariant | średni błąd [MW] |\n|---|---|\n| ensemble, 1 ziarno | 431,6 ±8,6 |\n| **ensemble, 5 ziaren (wybrany)** | **419,1 ±1,7** |\n| tylko jedna sieć (względna) + XGBoost, 5 ziaren | 428,3 ±1,2 |"
+  },
+  {
+   "id": "docs/kompendium/03_modele.md#83",
+   "source": "Kompendium: Modele",
+   "file": "docs/kompendium/03_modele.md",
+   "title": "3.4 Wybrany model: średnia z trzech modeli i z pięciu ziaren",
+   "part": 2,
+   "text": "Czyli obie sieci są potrzebne (ok. 9 MW), a uśrednianie po ziarnach daje i lepszy wynik, i dużo\nmniejszy rozrzut. Wzorem była praca Pelekis i in. (2023), gdzie uśredniano 30 sieci. Koszt:\ntrening 5 razy dłuższy (walidacja ok. 25 min, jedna prognoza na jutro ok. 2–4 min).\n\n**Dlaczego prosta sieć, a nie LSTM czy transformer:** dane to ok. 2,5 roku godzin (ok. 20 000\nwierszy), mało dla dużej sieci. Historia wchodzi już przez lagi, więc sieć rekurencyjna nie musi\njej „pamiętać”. W pracy Pelekis i in. (2023) o prognozie zapotrzebowania Portugalii prosta sieć\nMLP zajęła 2. miejsce na 5 sieci, przed LSTM i transformerem, a uczyła się wielokrotnie szybciej.\nTych większych sieci w tym projekcie nie testowaliśmy, więc nie twierdzimy, że byłyby gorsze."
+  },
+  {
+   "id": "docs/kompendium/03_modele.md#84",
+   "source": "Kompendium: Modele",
+   "file": "docs/kompendium/03_modele.md",
+   "title": "3.5 Strojenie hiperparametrów",
+   "part": 1,
+   "text": "**Hiperparametr** to ustawienie modelu, którego model nie uczy się sam, np. liczba drzew,\nszybkość uczenia, liczba neuronów. Dobranie ich to **strojenie**.\n\nUżyliśmy biblioteki **Optuna** (algorytm TPE: kolejne próby wybiera tam, gdzie poprzednie dawały\ndobre wyniki; MedianPruner: przerywa próbę, która po kilku miesiącach jest gorsza od mediany).\nStrojenie odbywało się na co drugim miesiącu walidacji (7 z 14), żeby było szybsze, a pierwsza\npróba to zawsze ręczne ustawienia. 48 minut na komputerze (las 30 prób, XGBoost 40, sieć 25).\n\n| model | ręczne ustawienia | po strojeniu |\n|---|---|---|\n| sieć (cel względny) | 456 MW | 429 MW |\n| XGBoost (cel względny) | 508 MW | 483 MW |\n| las losowy | 584 MW | 584 MW (ręczne zostały) |\n\nNajważniejsze nowe ustawienia: XGBoost 1400 drzew, szybkość uczenia 0,10, głębokość 5; sieć 128-64,\ndropout 0,05, szybkość uczenia 0,002. Zapisane w `hyperparams.json`, więc strojenia nie trzeba\npowtarzać."
+  },
+  {
+   "id": "docs/kompendium/03_modele.md#85",
+   "source": "Kompendium: Modele",
+   "file": "docs/kompendium/03_modele.md",
+   "title": "3.5 Strojenie hiperparametrów",
+   "part": 2,
+   "text": "**Uczciwie o strojeniu:** na pełnej walidacji i 3 ziarnach poprawa ensemble wyniosła średnio ok.\n8 MW (439,4 → 431,6), ale rozrzut między ziarnami wzrósł z ±1 do ±9 MW, a część zysku XGBoost to\nszczęście ziarna 42, na którym stroiliśmy. Na ziarnach niewidzianych przy strojeniu poprawa ok.\n6 MW. Kryterium ustalone z góry (poprawa większa niż 2–3 MW) zostało spełnione, więc ustawienia\nprzyjęliśmy, a rozrzut usunęło potem uśrednianie po 5 ziarnach."
+  },
+  {
+   "id": "docs/kompendium/03_modele.md#86",
+   "source": "Kompendium: Modele",
+   "file": "docs/kompendium/03_modele.md",
+   "title": "Pojęcia z tego rozdziału",
+   "part": 1,
+   "text": "- **Trening:** uczenie modelu na przykładach z przeszłości.\n\n- **Drzewo decyzyjne, las losowy, XGBoost:** modele z drzew; bagging = drzewa niezależne,\n  boosting = drzewa poprawiające się po kolei.\n\n- **MLP:** prosta sieć neuronowa z warstwami ukrytymi.\n\n- **Embedding:** wyuczony wektor liczb opisujący kategorię (np. godzinę).\n\n- **Early stopping:** zatrzymanie treningu, gdy wynik na danych sprawdzających przestaje się\n  poprawiać.\n\n- **Ensemble:** średnia z kilku modeli.\n\n- **Ziarno losowości (seed):** liczba, od której zaczyna się losowanie; to samo ziarno daje ten\n  sam wynik.\n\n- **Hiperparametr, strojenie, Optuna, TPE:** ustawienia modelu, ich dobór, biblioteka i algorytm\n  do tego.\n\n- **Cel względny:** prognoza jako proporcja do średniej z ostatnich 7 dni."
+  },
+  {
+   "id": "docs/kompendium/04_sprawdzanie_wynikow.md#87",
+   "source": "Kompendium: Sprawdzanie wyników: walidacja i test końcowy",
+   "file": "docs/kompendium/04_sprawdzanie_wynikow.md",
+   "title": "4.1 Miary błędu",
+   "part": 1,
+   "text": "- **MAE** (mean absolute error, średni błąd bezwzględny): o ile megawatów średnio myli się\n  prognoza w jednej godzinie, bez względu na kierunek. Główna miara projektu. Przykład: prognoza\n  20 000 MW, a było 20 400 MW, czyli błąd 400 MW.\n\n- **Bias** (obciążenie, błąd systematyczny): średnia z (rzeczywiste − prognoza). U nas **plus\n  znaczy, że model zaniża**, a minus, że zawyża. Model może mieć małe MAE i duży bias, jeśli myli\n  się zawsze w tę samą stronę.\n\n- **RMSE** (pierwiastek ze średniego kwadratu błędu): liczona pomocniczo, mocniej karze duże\n  pomyłki.\n\n**Dlaczego MAE:** jest w megawatach, łatwo ją wytłumaczyć i porównać z PSE. Modele są uczone tak,\nżeby minimalizowały właśnie błąd bezwzględny (rozdział 3)."
+  },
+  {
+   "id": "docs/kompendium/04_sprawdzanie_wynikow.md#88",
+   "source": "Kompendium: Sprawdzanie wyników: walidacja i test końcowy",
+   "file": "docs/kompendium/04_sprawdzanie_wynikow.md",
+   "title": "4.2 Podział danych: część deweloperska i holdout",
+   "part": 1,
+   "text": "Dane od 14.06.2024 dzielimy na dwie części:\n\n- **część deweloperska** (do 31.08.2026): na niej robimy wszystko: analizę danych, wybór cech,\n  wybór modelu, strojenie,\n\n- **holdout** (od 1.09.2026): odłożony na **jedną, końcową ocenę**. Nie wolno go używać ani\n  w analizie, ani przy wyborze modelu.\n\n**Dlaczego tak:** każda decyzja podjęta po zobaczeniu wyniku na jakichś danych sprawia, że model\njest trochę „dopasowany” do tych danych. Jeśli tych samych danych używamy i do wyboru, i do\nkońcowej oceny, wynik jest zbyt optymistyczny. Holdout to egzamin, do którego się nie\npodgląda pytań."
+  },
+  {
+   "id": "docs/kompendium/04_sprawdzanie_wynikow.md#89",
+   "source": "Kompendium: Sprawdzanie wyników: walidacja i test końcowy",
+   "file": "docs/kompendium/04_sprawdzanie_wynikow.md",
+   "title": "4.3 Walidacja krzyżowa w czasie (14 miesięcy)",
+   "part": 1,
+   "text": "Do porównywania wariantów używamy **walidacji krzyżowej z rosnącym oknem** (expanding window,\ninaczej walk-forward):\n\n```\nfold 1:  [nauka: 06.2024 – 06.2025]  [test: 07.2025]\nfold 2:  [nauka: 06.2024 – 07.2025]  [test: 08.2025]\n...\nfold 14: [nauka: 06.2024 – 07.2026]  [test: 08.2026]   | holdout od 09.2026\n```\n\nPrzed każdym miesiącem testowym model uczy się **od nowa** na wszystkim, co było wcześniej, i\nprognozuje każdą godzinę tego miesiąca. Wynik walidacji to MAE ze wszystkich 14 miesięcy razem.\n\n**Dlaczego nie zwykła walidacja z losowym podziałem:** w losowym podziale model uczyłby się na\nprzyszłości (np. na grudniu) i był sprawdzany na przeszłości (np. na listopadzie). W szeregach\nczasowych sąsiednie godziny są bardzo podobne, więc wynik byłby mocno zawyżony. W praktyce zawsze\nprognozujemy przyszłość z przeszłości, więc walidacja musi wyglądać tak samo.\n\n**Dlaczego miesiące:** miesiąc to dość godzin (ok. 720), żeby wynik był stabilny, i dość foldów\n(14), żeby zobaczyć różne pory roku, w tym mroźną zimę 2025/26.\n\n**Prognoza PSE jest liczona na tych samych godzinach**, więc porównanie jest jeden do jednego."
+  },
+  {
+   "id": "docs/kompendium/04_sprawdzanie_wynikow.md#90",
+   "source": "Kompendium: Sprawdzanie wyników: walidacja i test końcowy",
+   "file": "docs/kompendium/04_sprawdzanie_wynikow.md",
+   "title": "4.4 Szum wyniku: kiedy różnica jest prawdziwa",
+   "part": 1,
+   "text": "To samo ustawienie modelu z innym **ziarnem losowości** (rozdział 3.4) daje trochę inny wynik.\nZmierzyliśmy, że:\n\n- odchylenie standardowe MAE całej walidacji między ziarnami to ok. 1–3 MW (dla modelu\n  z 5 ziarnami ok. ±2 MW),\n\n- dla samej zimy 6–11 MW, czyli zimowe liczby potrafią skakać o 10–20 MW,\n\n- nawet drobna zmiana danych (opad różny o najwyżej 0,03 mm po ponownym pobraniu z Open-Meteo)\n  zmieniła MAE o 2,4 MW.\n\n**Reguła:** różnica 2–3 MW to remis. Warianty porównujemy na kilku ziarnach (zwykle 3) i\nprzyjmujemy zmianę tylko wtedy, gdy jest lepsza wyraźnie i przy większości ziaren. **Kryterium\nprzyjęcia ustalamy przed eksperymentem**, a nie po zobaczeniu wyniku, żeby nie naginać go do\nwyniku. Przy tych samych danych i tym samym ziarnie wyniki są w pełni powtarzalne.\n\nPrzykład z historii projektu: zimowy zysk jednej zmiany (mróz 656 → 607 MW) okazał się szumem.\nPo ponownym pobraniu danych zniknął."
+  },
+  {
+   "id": "docs/kompendium/04_sprawdzanie_wynikow.md#91",
+   "source": "Kompendium: Sprawdzanie wyników: walidacja i test końcowy",
+   "file": "docs/kompendium/04_sprawdzanie_wynikow.md",
+   "title": "4.5 Wyniki walidacji",
+   "part": 1,
+   "text": "Stan po wszystkich ulepszeniach (26 grudnia 2026): **wybrany model 419 MW (±2)**, PSE 433 MW.\nTabela wszystkich kandydatów (2 grudnia 2026, jedno ziarno, przed strojeniem i uśrednianiem\npo ziarnach):\n\n| model | MAE [MW] | bias [MW] | miesiące lepsze od PSE |\n|---|---|---|---|\n| PSE | 433 | −157 | – |\n| ensemble (wybrany) | 438 | +57 | 8 z 14 |\n| sieć, cel względny | 468 | +73 | 7 z 14 |\n| sieć, cel w MW | 477 | +60 | 7 z 14 |\n| XGBoost, cel względny | 509 | +37 | 6 z 14 |\n| XGBoost, cel w MW | 520 | +113 | 2 z 14 |\n| las losowy | 564 | +86 | 3 z 14 |\n| prognoza naiwna | 990 | +5 | 0 z 14 |\n\n**Jak zmieniał się wynik:** 458 MW (30 listopada) → bezwładność cieplna → uzupełnienie dziury\nw zachmurzeniu → 442 → 16 miast z wagami GUS → 438 → strojenie → ok. 432 → 5 ziaren → **419**.\nUwaga: część zmiany 458 → 442 to nie poprawa modelu, tylko zmiana zbioru oceny (wróciło 164 h\nz kwietnia 2026, łatwych dla nas i trudnych dla PSE). Realna poprawa w tym kroku to ok. 11 MW\nz bezwładności cieplnej."
+  },
+  {
+   "id": "docs/kompendium/04_sprawdzanie_wynikow.md#92",
+   "source": "Kompendium: Sprawdzanie wyników: walidacja i test końcowy",
+   "file": "docs/kompendium/04_sprawdzanie_wynikow.md",
+   "title": "4.6 Gdzie model jest dobry, a gdzie słaby (walidacja)",
+   "part": 1,
+   "text": "- **Poza zimą model pobija PSE** (409 wobec 434 MW). W zwykłe dni jest minimalnie lepszy (418\n  wobec 429).\n\n- **Zima to przewaga PSE** (546 wobec 431 MW). Styczeń 2026: 664 wobec 408 MW.\n\n- **Mróz poniżej −5 °C** (551 godzin): model 655 MW, PSE 408. Sieć radzi sobie z mrozem dużo\n  lepiej niż drzewa (sieć 673, XGBoost 1014, las 1149 MW), bo drzewa nie umieją wyjść poza\n  zakres treningu. Przy mrozie model zaniża średnio o ok. 355 MW.\n\n- **Dni nietypowe** są 1,4–2,1 razy gorsze niż u PSE: dni mostowe 1034 wobec 484 MW, święta 854\n  wobec 530, okres 24.12–6.01 765 wobec 546. Kwiecień 2026 (Wielkanoc) 628 wobec 473 MW.\n\n- **Pora dnia:** od 8:00 do 23:00 model jest na poziomie PSE albo lepszy (lepszy w 14 z 16\n  godzin). Cała strata jest w nocy i rano (0–7, ok. 20–55 MW).\n\n**Dlaczego zima jest trudna:** w danych są tylko dwie zimy, a tylko jedna była mroźna (2025/26:\n551 godzin poniżej −5 °C wobec 79 rok wcześniej). Model uczył się mrozu na bardzo niewielu\nprzykładach, a PSE ma dużo dłuższą historię i doświadczenie operatora."
+  },
+  {
+   "id": "docs/kompendium/04_sprawdzanie_wynikow.md#93",
+   "source": "Kompendium: Sprawdzanie wyników: walidacja i test końcowy",
+   "file": "docs/kompendium/04_sprawdzanie_wynikow.md",
+   "title": "4.7 Test końcowy na holdoucie (26 grudnia 2026, wykonany raz)",
+   "part": 1,
+   "text": "**Protokół ustalony przed wynikiem:** model zamrożony (cechy, ustawienia, 15 modeli, ziarna\n42–46), nauczony **raz** na wszystkich danych do 31.08.2026, prognoza każdej godziny od 1.09 do\n25.12.2026 (2785 godzin, bez braków). Bez ponownego uczenia w trakcie (w walidacji model uczył się\nod nowa co miesiąc), więc test jest ostrożny, czyli raczej zaniża możliwości modelu.\n\n| okres | nasz MAE | PSE MAE | nasz bias | PSE bias |\n|---|---|---|---|---|\n| **całość** | **408** | **403** | +260 | −186 |\n| zwykłe dni (2689 h) | 399 | 398 | +266 | −202 |\n| dni nietypowe (96 h) | 663 | 518 | +95 | +263 |\n| wrzesień 2026 | 301 | 370 | +217 | −197 |\n| październik 2026 | 340 | 300 | +194 | −168 |\n| listopad 2026 | 593 | 398 | +484 | +34 |\n| grudzień 2026 (do 25.12) | 401 | 574 | +126 | −461 |\n\n**Wnioski:**\n\n- Na nowych danych model jest **na poziomie PSE** (408 wobec 403 MW, w zwykłe dni remis 399\n  wobec 398). Lepszy we wrześniu i grudniu, wyraźnie gorszy w listopadzie.\n\n- Wynik walidacji (419) się potwierdził. Holdout obejmuje inne miesiące, więc liczby nie są wprost\n  porównywalne."
+  },
+  {
+   "id": "docs/kompendium/04_sprawdzanie_wynikow.md#94",
+   "source": "Kompendium: Sprawdzanie wyników: walidacja i test końcowy",
+   "file": "docs/kompendium/04_sprawdzanie_wynikow.md",
+   "title": "4.7 Test końcowy na holdoucie (26 grudnia 2026, wykonany raz)",
+   "part": 2,
+   "text": "- **Główny problem: model systematycznie zaniża** (bias +260 MW, w listopadzie +484), a PSE\n  zawyża. Możliwe przyczyny (niesprawdzone): brak ponownego uczenia przez prawie 4 miesiące\n  i początek sezonu grzewczego. Dlatego w produkcji model uczy się od nowa codziennie\n  (rozdział 5), a decyzję o wersji 2 podejmiemy na podstawie nadzoru (rozdział 8).\n\n- Holdoutu **nie używamy ponownie** do strojenia ani wyboru. Każda zmiana teraz byłaby\n  dopasowaniem do egzaminu, który już się odbył."
+  },
+  {
+   "id": "docs/kompendium/04_sprawdzanie_wynikow.md#95",
+   "source": "Kompendium: Sprawdzanie wyników: walidacja i test końcowy",
+   "file": "docs/kompendium/04_sprawdzanie_wynikow.md",
+   "title": "Pojęcia z tego rozdziału",
+   "part": 1,
+   "text": "- **MAE, bias, RMSE:** średni błąd bezwzględny, błąd systematyczny (u nas plus = zaniżanie),\n  pierwiastek ze średniego kwadratu błędu.\n\n- **Holdout:** dane odłożone na jedną końcową ocenę.\n\n- **Walidacja krzyżowa z rosnącym oknem (walk-forward):** wielokrotne uczenie na przeszłości\n  i testowanie na kolejnym okresie.\n\n- **Fold:** jeden krok walidacji (u nas jeden miesiąc testowy).\n\n- **Szum wyniku:** zmiana wyniku wynikająca z losowości, a nie z lepszego modelu.\n\n- **Ekstrapolacja:** prognoza dla warunków spoza zakresu danych treningowych (np. mróz silniejszy\n  niż kiedykolwiek wcześniej)."
+  },
+  {
+   "id": "docs/kompendium/05_prognoza_na_jutro.md#96",
+   "source": "Kompendium: Prognoza na jutro: co dzieje się przy jednym uruchomieniu",
+   "file": "docs/kompendium/05_prognoza_na_jutro.md",
+   "title": "5.1 Kroki",
+   "part": 1,
+   "text": "1. **Dociągnięcie danych do wczoraj.** Dane PSE (z ponownym pobraniem 3 ostatnich dni i kontrolą\n   jakości, rozdział 1.3) i archiwalne prognozy pogody dla 16 miast (ponownie ostatnie 7 dni,\n   bo archiwum Open-Meteo uzupełnia je z opóźnieniem). W chmurze ten krok to osobne polecenie\n   `update-data`, a prognoza dostaje `--no-update`.\n2. **Tabela cech** z całej historii, tymi samymi funkcjami co w walidacji (rozdział 2).\n3. **Nauka modelu od nowa** na wszystkich danych: 15 modeli (2 rodzaje sieci i XGBoost, każdy na\n   5 ziarnach). Trwa ok. 1,5–2 minuty na zwykłym procesorze.\n4. **Pogoda na dziś i jutro** z najnowszej prognozy Open-Meteo (Forecast API), z tego samego\n   modelu pogodowego ECMWF i z tym samym modelem zapasowym.\n5. **Cechy dla 24 godzin jutra** (`build_forecast_features`): kalendarz jutra, lagi (48 h wstecz\n   to wczoraj, czyli już znane), pogoda jutra, bezwładność cieplna z ostatnich 72 h.\n6. **Prognoza** = średnia z 15 modeli, zaokrąglona do pełnych MW.\n7. **Prognoza PSE**, jeśli jest już opublikowana (PSE publikuje ją około 9:00 dnia poprzedniego),\n   zapisywana obok do porównania. Przy wcześniejszym uruchomieniu kolumna jest pusta.\n8."
+  },
+  {
+   "id": "docs/kompendium/05_prognoza_na_jutro.md#97",
+   "source": "Kompendium: Prognoza na jutro: co dzieje się przy jednym uruchomieniu",
+   "file": "docs/kompendium/05_prognoza_na_jutro.md",
+   "title": "5.1 Kroki",
+   "part": 2,
+   "text": "**Zapis** do pliku `data/forecasts/forecast_YYYY-MM-DD.csv` (jeden plik na dobę; ponowne\n   uruchomienie nadpisuje plik).\n\nDoba w czasie polskim ma 24 godziny, a w dni zmiany czasu 23 albo 25, i prognoza ma wtedy tyle\nsamo wartości."
+  },
+  {
+   "id": "docs/kompendium/05_prognoza_na_jutro.md#98",
+   "source": "Kompendium: Prognoza na jutro: co dzieje się przy jednym uruchomieniu",
+   "file": "docs/kompendium/05_prognoza_na_jutro.md",
+   "title": "5.2 Dlaczego model uczy się od nowa codziennie",
+   "part": 1,
+   "text": "Przepis (cechy, ustawienia, 15 modeli, ziarna) jest **zamrożony** od testu końcowego. Zmieniają\nsię tylko dane, na których model się uczy.\n\n**Powód:** na holdoucie model nauczony raz, na danych do 31.08, coraz bardziej zaniżał (bias\n+260 MW, w listopadzie +484). W walidacji, gdzie uczył się co miesiąc od nowa, bias był dużo\nmniejszy (+50). **Hipoteza (niesprawdzona):** część zaniżania to „starzenie się” modelu, który\nnie zna najnowszego poziomu zapotrzebowania. Nie wiemy, czy codzienne uczenie to naprawi, ale\nkosztuje tylko ok. 2 minuty obliczeń, a prognoza zawsze korzysta z najświeższych danych.\n\n**Odrzucone alternatywy:** jeden model nauczony raz i używany miesiącami (gorzej na holdoucie);\ndouczanie tylko nowymi danymi (bardziej złożone, a przy tak małym modelu nauka od zera jest\nszybka)."
+  },
+  {
+   "id": "docs/kompendium/05_prognoza_na_jutro.md#99",
+   "source": "Kompendium: Prognoza na jutro: co dzieje się przy jednym uruchomieniu",
+   "file": "docs/kompendium/05_prognoza_na_jutro.md",
+   "title": "5.3 Dlaczego najnowsza prognoza pogody, a nie archiwalna",
+   "part": 1,
+   "text": "W treningu pogoda pochodzi z archiwum prognoz z wyprzedzeniem 48 h (rozdział 1.5). Dla przyszłych\ngodzin ta wartość nie ma jasnego znaczenia (sprawdziliśmy: API zwraca ją nawet dla dni, dla\nktórych taka prognoza jeszcze nie mogła powstać). Dlatego dla dziś i jutra bierzemy najnowszą\nprognozę tego samego modelu pogodowego. Jej wyprzedzenie to ok. 16–40 h, więc jest trochę\ndokładniejsza niż w treningu. To bezpieczny kierunek: model dostaje pogodę nie gorszą niż ta, na\nktórej się uczył."
+  },
+  {
+   "id": "docs/kompendium/05_prognoza_na_jutro.md#100",
+   "source": "Kompendium: Prognoza na jutro: co dzieje się przy jednym uruchomieniu",
+   "file": "docs/kompendium/05_prognoza_na_jutro.md",
+   "title": "5.4 Dlaczego rano (10:00)",
+   "part": 1,
+   "text": "- Tuż po północy ostatni kwadrans wczorajszej doby w PSE bywa jeszcze pusty i kontrola jakości\n  zatrzymałaby pobieranie.\n\n- O 10:00 jest już opublikowana prognoza PSE na jutro, więc możemy ją od razu zapisać obok naszej.\n\n- Najnowsza prognoza pogody z porannego przebiegu modelu ECMWF jest już dostępna."
+  },
+  {
+   "id": "docs/kompendium/05_prognoza_na_jutro.md#101",
+   "source": "Kompendium: Prognoza na jutro: co dzieje się przy jednym uruchomieniu",
+   "file": "docs/kompendium/05_prognoza_na_jutro.md",
+   "title": "5.5 Wynik i jego zapis",
+   "part": 1,
+   "text": "Plik CSV ma kolumny: godzina (UTC i czas polski), nasza prognoza [MW], prognoza PSE [MW],\nprognozowana temperatura dla Polski, nazwa modelu, koniec danych treningowych i czas\nuruchomienia. Każde uruchomienie dopisuje się też do BigQuery (tabela `forecasts`),\na dbt wybiera dla każdej godziny **ostatnie** uruchomienie (rozdział 7). Przy lokalnym\nuruchomieniu w Dockerze z serwerem MLflow przebieg jest dodatkowo zapisywany w dzienniku\neksperymentów, ale tylko po zapisaniu prognozy: awaria MLflow nigdy jej nie blokuje.\n\nPrzykład: prognoza na 29 grudnia 2026 (poniedziałek po świętach) przewiduje szczyt 20 882 MW\no 16:00, a PSE 21 675 MW o 13:00."
+  },
+  {
+   "id": "docs/kompendium/05_prognoza_na_jutro.md#102",
+   "source": "Kompendium: Prognoza na jutro: co dzieje się przy jednym uruchomieniu",
+   "file": "docs/kompendium/05_prognoza_na_jutro.md",
+   "title": "Pojęcia z tego rozdziału",
+   "part": 1,
+   "text": "- **Zamrożony model (przepis):** cechy i ustawienia, których już nie zmieniamy; zmieniają się\n  tylko dane.\n\n- **Starzenie się modelu (model decay):** pogarszanie się modelu w miarę, jak świat oddala się\n  od danych, na których się uczył.\n\n- **Forecast API:** serwis z najnowszą prognozą pogody."
+  },
+  {
+   "id": "docs/kompendium/06_codzienny_przebieg.md#103",
+   "source": "Kompendium: Codzienny przebieg w chmurze",
+   "file": "docs/kompendium/06_codzienny_przebieg.md",
+   "title": "6.1 Doba krok po kroku (czas polski)",
+   "part": 1,
+   "text": "| godzina | co się dzieje |\n|---|---|\n| po północy | PSE uzupełnia dane za wczoraj (ostatni kwadrans bywa przez chwilę pusty) |\n| ok. 9:00 | PSE publikuje swoją prognozę na jutro |\n| **10:00** | **Cloud Scheduler** uruchamia zadanie **Cloud Run** `kse-daily-forecast` |\n| 10:00–10:01 | krok 1, `update-data`: dane PSE i prognozy pogody do wczoraj |\n| ok. 10:01–10:03 | krok 2, `forecast`: nauka 15 modeli i prognoza na jutro |\n| ok. 10:03 | krok 3, `load-bq`: surowe pliki trafiają do BigQuery (`kse_raw`) |\n| ok. 10:03–10:04 | krok 4, `dbt build`: tabele dla strony i nadzoru, ok. 60 testów danych |\n| od ok. 10:04 | strona pokazuje nową prognozę i wczorajszy wynik |\n\nCały przebieg trwa ok. 4 minuty. Godziny kroków są przybliżone.\n\n**Rozliczenie wczorajszej doby:** rzeczywiste zapotrzebowanie za wczoraj PSE publikuje po każdej\ngodzinie, a pełną dobę mamy następnego dnia rano. Dlatego o 10:00 dbt liczy błędy prognozy na\nwczoraj i strona pokazuje je od razu po przebiegu."
+  },
+  {
+   "id": "docs/kompendium/06_codzienny_przebieg.md#104",
+   "source": "Kompendium: Codzienny przebieg w chmurze",
+   "file": "docs/kompendium/06_codzienny_przebieg.md",
+   "title": "6.2 Elementy w chmurze",
+   "part": 1,
+   "text": "- **Cloud Scheduler:** budzik w chmurze. Codziennie o 10:00 czasu polskiego wywołuje zadanie.\n  Strefa czasowa jest ustawiona na Europe/Warsaw, więc przy zmianie czasu godzina się nie\n  przesuwa.\n\n- **Cloud Run (zadanie, job):** uruchamia kontener (gotowy obraz z kodem i bibliotekami), który\n  wykonuje skrypt `cloud/run_pipeline.sh` z czterema krokami. Maszyna ma 4 procesory i 8 GB\n  pamięci i istnieje tylko na czas przebiegu, więc płaci się za minuty, a nie za całą dobę.\n  Limit czasu 1 h, przy błędzie do 2 ponowień całości.\n\n- **Obraz kontenera:** budowany przez Cloud Build i przechowywany w Artifact Registry. Ma dwa\n  osobne środowiska Pythona: jedno dla pakietu `kse_forecast` (z bibliotekami do modelu) i jedno\n  dla dbt. Osobne, bo ich zależności mogłyby się gryźć.\n\n- **Bucket Cloud Storage:** prywatny dysk w chmurze z folderem `data/` (dane surowe, tabela cech,\n  historia prognoz). Montowany w kontenerze jak zwykły folder (gcsfuse), więc kod działa bez zmian\n  tak samo jak na komputerze. To bucket jest **źródłem prawdy** dla danych i historii prognoz.\n\n- **BigQuery:** baza danych, z której czyta strona i asystent (rozdział 7)."
+  },
+  {
+   "id": "docs/kompendium/06_codzienny_przebieg.md#105",
+   "source": "Kompendium: Codzienny przebieg w chmurze",
+   "file": "docs/kompendium/06_codzienny_przebieg.md",
+   "title": "6.2 Elementy w chmurze",
+   "part": 2,
+   "text": "- **Konta techniczne bez kluczy:** każdy element ma własne konto z najmniejszymi potrzebnymi\n  uprawnieniami (np. przebieg może pisać do BigQuery i do bucketu, budzik może tylko uruchomić to\n  jedno zadanie, strona może tylko czytać). Nigdzie nie ma pliku z kluczem.\n\n**Każdy krok można bezpiecznie powtórzyć:** pobieranie jest przyrostowe, plik prognozy na jutro\njest nadpisywany, a BigQuery i dbt odtwarzają tabele w całości. Dzięki temu ponowienie po błędzie\nniczego nie dubluje. To się nazywa **idempotentność**.\n\n**`set -e` w skrypcie:** pierwszy krok, który się nie uda, zatrzymuje całość, a Cloud Run oznacza\nprzebieg jako nieudany i próbuje ponownie. Lepiej nie mieć nowej prognozy, niż opublikować ją\nz niepełnych danych."
+  },
+  {
+   "id": "docs/kompendium/06_codzienny_przebieg.md#106",
+   "source": "Kompendium: Codzienny przebieg w chmurze",
+   "file": "docs/kompendium/06_codzienny_przebieg.md",
+   "title": "6.3 Dlaczego Cloud Run, a nie komputer albo Airflow",
+   "part": 1,
+   "text": "- **Na komputerze** (najpierw Airflow w Dockerze, rozdział 7) prognoza liczyła się tylko wtedy,\n  gdy komputer był włączony. Strona publiczna potrzebuje prognozy codziennie.\n\n- **Pełny Airflow w chmurze** (Cloud Composer) kosztuje co najmniej kilkaset złotych miesięcznie (szacunek z cennika, nie sprawdzaliśmy go na koncie), a przy\n  jednym codziennym zadaniu z 4 krokami nie daje nic, czego nie daje budzik + zadanie.\n\n- **Cloud Run + Scheduler** kosztuje grosze, bo płaci się za ok. 4 minuty dziennie.\n\nAirflow został w repozytorium (i działa lokalnie), ale jest **wstrzymany**, bo dwa źródła\nnadpisywałyby sobie prognozy w BigQuery."
+  },
+  {
+   "id": "docs/kompendium/06_codzienny_przebieg.md#107",
+   "source": "Kompendium: Codzienny przebieg w chmurze",
+   "file": "docs/kompendium/06_codzienny_przebieg.md",
+   "title": "6.4 Bezpiecznik kosztów",
+   "part": 1,
+   "text": "Chmura płaci się za zużycie, więc błąd (albo włamanie) mógłby wygenerować duży rachunek. Dlatego:\n\n- **budżet na całe konto rozliczeniowe 50 zł miesięcznie**, liczony bez darmowych środków, z\n  mailami przy 10 i 50 zł,\n\n- przy 50 zł **automatyczna funkcja odpina projekty od rozliczeń**, czyli wszystko się zatrzymuje,\n  zanim koszt urośnie,\n\n- Google raportuje koszty z opóźnieniem, więc to nie jest limit co do złotówki, ale chroni przed\n  dużymi kwotami.\n\nOczekiwany koszt to ok. 1 zł miesięcznie (głównie przechowywanie obrazu kontenera). Konto działa\nna okresie próbnym Google Cloud."
+  },
+  {
+   "id": "docs/kompendium/06_codzienny_przebieg.md#108",
+   "source": "Kompendium: Codzienny przebieg w chmurze",
+   "file": "docs/kompendium/06_codzienny_przebieg.md",
+   "title": "Pojęcia z tego rozdziału",
+   "part": 1,
+   "text": "- **Cloud Scheduler:** usługa uruchamiająca zadania o ustalonych porach (jak cron).\n\n- **Cloud Run (job):** uruchamianie kontenera na żądanie, z płatnością za czas działania.\n\n- **Kontener, obraz:** spakowany program razem ze wszystkimi bibliotekami; obraz to szablon,\n  kontener to uruchomiona kopia.\n\n- **Bucket:** pojemnik na pliki w Cloud Storage.\n\n- **Idempotentność:** wykonanie kroku drugi raz daje ten sam wynik co raz.\n\n- **Najmniejsze uprawnienia:** każde konto ma tylko te prawa, których naprawdę potrzebuje."
+  },
+  {
+   "id": "docs/kompendium/07_warstwa_danych_i_narzedzia.md#109",
+   "source": "Kompendium: Warstwa danych i narzędzia",
+   "file": "docs/kompendium/07_warstwa_danych_i_narzedzia.md",
+   "title": "7.1 BigQuery: hurtownia danych",
+   "part": 1,
+   "text": "**BigQuery** to baza danych Google do analiz (hurtownia danych): przechowuje tabele i odpowiada na\nzapytania SQL, a płaci się za ilość przeczytanych danych. Nasze dane są małe (setki tysięcy\nwierszy), więc zapytania mieszczą się w darmowych limitach.\n\n**Warstwa surowa `kse_raw`** (polecenie `load-bq`, plik `bq.py`): cztery tabele **1:1 z plikami**\n(kwadranse PSE, prognozy pogody dla miast, pogoda faktyczna dla miast, wszystkie nasze prognozy),\nplus kolumna `_loaded_at` z czasem ładowania. Każde ładowanie usuwa i tworzy tabelę od nowa (pełne\nodświeżenie).\n\n**Dlaczego pełne odświeżenie, a nie dopisywanie:** dane są małe (ładowanie trwa sekundy), a pełne\nodświeżenie jest odporne na powtórzenia i poprawki PSE z ostatnich dni. Dopisywanie wymagałoby\npilnowania duplikatów. Projekt zaczynał w darmowym trybie sandbox BigQuery, który nie pozwalał na\nzmiany wierszy (DML), i ta prostota została."
+  },
+  {
+   "id": "docs/kompendium/07_warstwa_danych_i_narzedzia.md#110",
+   "source": "Kompendium: Warstwa danych i narzędzia",
+   "file": "docs/kompendium/07_warstwa_danych_i_narzedzia.md",
+   "title": "7.2 dbt: transformacje w SQL z testami",
+   "part": 1,
+   "text": "**dbt** (data build tool) to narzędzie, w którym każdą tabelę opisuje się jednym plikiem SQL\n(`SELECT …`), a dbt sam ustala kolejność budowy, tworzy tabele i uruchamia testy. Dzięki temu\ntransformacje są w repozytorium, mają historię zmian i testy, tak jak zwykły kod.\n\n**Warstwy** (od surowych danych do gotowych tabel):\n\n| warstwa | zbiór w BigQuery | co robi | przykład |\n|---|---|---|---|\n| staging | `kse_staging` (widoki) | nazwy, typy, początek kwadransa = koniec − 15 min | `stg_pse__load_15min` |\n| intermediate | `kse_intermediate` (widoki) | kwadranse → godziny, pogoda dla Polski (średnia ważona z kompletu 16 miast) | `int_load_hourly` |\n| marts | `kse_marts` (tabele) | gotowe tabele dla strony i asystenta | `fct_forecast_daily` |\n| monitoring | `kse_monitoring` (tabele) | nadzór nad modelem (rozdział 8) | `mon_model_health` |\n\nNajważniejsze tabele dla strony:\n\n- `fct_load_weather_hourly`: zapotrzebowanie, prognoza PSE i pogoda na każdą godzinę, z\n  kalendarzem w czasie polskim,\n\n- `fct_forecast_vs_actual_hourly`: nasza prognoza (z **ostatniego** uruchomienia dla danej\n  godziny), prognoza PSE, rzeczywistość i błędy,\n\n- `fct_forecast_daily`: dzienne MAE i bias nasze i PSE."
+  },
+  {
+   "id": "docs/kompendium/07_warstwa_danych_i_narzedzia.md#111",
+   "source": "Kompendium: Warstwa danych i narzędzia",
+   "file": "docs/kompendium/07_warstwa_danych_i_narzedzia.md",
+   "title": "7.2 dbt: transformacje w SQL z testami",
+   "part": 2,
+   "text": "**Wagi miast** są w dbt jako **seed** (mała tabela z pliku CSV w repozytorium). Test w Pythonie\npilnuje, żeby były identyczne z wagami w `weather.py`.\n\n**Testy danych** (ok. 60, uruchamiane przy każdym `dbt build`): unikalność kluczy, brak pustych\nwartości, zakresy fizyczne (np. zapotrzebowanie między sensownymi granicami), 4 kwadranse na\ngodzinę, brak dziur w szeregu, pokrycie pogodą, świeżość źródeł (ostrzeżenie, gdy dane są starsze\nniż 2 dni). Własne testy generyczne (`value_between`, `unique_combination`) bez zewnętrznych\npakietów.\n\n**Sprawdzone:** tabela `fct_load_weather_hourly` z dbt zgadza się z tabelą cech z Pythona na\n21 986 wspólnych godzinach (różnice ≤ 0,00000000001).\n\n**Czego dbt nie robi:** cech modelu i samego modelu. Liczy je Python, bo tak były walidowane.\nPrzepisanie ich na SQL groziłoby różnicami między treningiem a produkcją."
+  },
+  {
+   "id": "docs/kompendium/07_warstwa_danych_i_narzedzia.md#112",
+   "source": "Kompendium: Warstwa danych i narzędzia",
+   "file": "docs/kompendium/07_warstwa_danych_i_narzedzia.md",
+   "title": "7.3 Docker: ten sam program wszędzie",
+   "part": 1,
+   "text": "**Docker** pakuje program razem z systemem i bibliotekami w **obraz**, z którego uruchamia się\n**kontener**. Ten sam obraz działa tak samo na komputerze i w chmurze.\n\nW projekcie (`docker-compose.yml`):\n\n- `forecast`: prognoza w kontenerze (`docker compose run --rm forecast`), PyTorch w wersji na\n  procesor, bo karta graficzna nie jest potrzebna przy tak małej sieci,\n\n- `dbt`: dbt uruchamiany tylko w kontenerze (`docker compose run --rm dbt build`),\n\n- Airflow i MLflow (niżej), strona (`web`).\n\nFolder `data/` jest montowany z dysku do kontenera, więc kontener widzi te same pliki. Logowanie do\nGoogle przez plik poświadczeń montowany tylko do odczytu w chwili uruchomienia, nigdy w obrazie.\nWersje bibliotek są przypięte (`requirements.txt`), więc obraz zbudowany za rok będzie taki sam."
+  },
+  {
+   "id": "docs/kompendium/07_warstwa_danych_i_narzedzia.md#113",
+   "source": "Kompendium: Warstwa danych i narzędzia",
+   "file": "docs/kompendium/07_warstwa_danych_i_narzedzia.md",
+   "title": "7.4 Airflow: harmonogram zadań (lokalnie, wstrzymany)",
+   "part": 1,
+   "text": "**Apache Airflow** to popularne narzędzie do harmonogramu i łańcuchów zadań. Zadania opisuje\n**DAG** (graf zadań: co po czym).\n\nNasz DAG `kse_daily_forecast`: codziennie 10:00, cztery kroki `update_data` → `forecast` →\n`load_bq` → `dbt_build`, 2 ponowienia co 15 minut, bez nadrabiania pominiętych dni. Działa\nw Dockerze (Airflow 3, baza PostgreSQL, interfejs na `localhost:8080`).\n\nDecyzje:\n\n- **Bez dostępu Airflow do Dockera** (DockerOperator dawałby mu pełną kontrolę nad Dockerem na\n  komputerze). Zamiast tego obraz Airflow ma dwa osobne środowiska Pythona (pakiet i dbt) i\n  uruchamia ich polecenia.\n\n- **Wstrzymany od 27 grudnia 2026**, bo to samo robi Cloud Run (rozdział 6). Dwa źródła\n  nadpisywałyby sobie prognozy. Kod zostaje jako działający przykład orkiestracji."
+  },
+  {
+   "id": "docs/kompendium/07_warstwa_danych_i_narzedzia.md#114",
+   "source": "Kompendium: Warstwa danych i narzędzia",
+   "file": "docs/kompendium/07_warstwa_danych_i_narzedzia.md",
+   "title": "7.5 MLflow: dziennik eksperymentów",
+   "part": 1,
+   "text": "**MLflow** zapisuje przebiegi uczenia modeli: ustawienia, wyniki, pliki. Dzięki temu po miesiącu\nwiadomo, który wariant dał jaki wynik.\n\nSerwer MLflow działa lokalnie w Dockerze (`localhost:5000`). Zapisywane są trzy rodzaje\nprzebiegów:\n\n- `cv`: walidacja krzyżowa (ustawienia, MAE, bias, MAE każdego miesiąca, prognozy),\n\n- `daily_forecast`: każda lokalna prognoza na jutro, z nauczonym modelem,\n\n- `imported_history`: wcześniejsze wyniki przepisane z dokumentacji (oznaczone jako import, nie\n  nowe obliczenia).\n\n**MLflow jest opcjonalny:** jeśli serwer nie działa albo biblioteki nie ma (np. w chmurze),\nprogram pisze ostrzeżenie i liczy dalej. Prognoza w kontenerze z MLflow i bez niego jest\nidentyczna (sprawdzone na 24 z 24 godzin)."
+  },
+  {
+   "id": "docs/kompendium/07_warstwa_danych_i_narzedzia.md#115",
+   "source": "Kompendium: Warstwa danych i narzędzia",
+   "file": "docs/kompendium/07_warstwa_danych_i_narzedzia.md",
+   "title": "7.6 GitHub Actions: automatyczne sprawdzanie kodu",
+   "part": 1,
+   "text": "Przy każdym wysłaniu kodu do repozytorium GitHub Actions uruchamia **ruff** (sprawdzanie stylu\ni typowych błędów) i **pytest** (testy) na Pythonie 3.12 i 3.14. Testy pilnują m.in.: zmiany\nczasu, braku wycieku danych w lagach i w walidacji, dni mostowych, kontraktu danych, średniej\npogody, zgodności cech w treningu i prognozie, sieci neuronowej, strony i asystenta."
+  },
+  {
+   "id": "docs/kompendium/07_warstwa_danych_i_narzedzia.md#116",
+   "source": "Kompendium: Warstwa danych i narzędzia",
+   "file": "docs/kompendium/07_warstwa_danych_i_narzedzia.md",
+   "title": "Pojęcia z tego rozdziału",
+   "part": 1,
+   "text": "- **Hurtownia danych:** baza danych do analiz na dużych tabelach.\n\n- **dbt, model dbt, seed:** narzędzie do transformacji w SQL; jeden plik SQL = jedna tabela lub\n  widok; mała tabela z pliku CSV.\n\n- **Widok (view):** zapisane zapytanie, liczone przy każdym odczycie; **tabela** jest zapisana\n  na dysku.\n\n- **Staging / intermediate / marts:** warstwy od surowych danych do tabel dla użytkownika.\n\n- **DAG:** graf zadań w Airflow.\n\n- **CI (ciągła integracja):** automatyczne testy przy każdej zmianie kodu."
+  },
+  {
+   "id": "docs/kompendium/08_nadzor_nad_modelem.md#117",
+   "source": "Kompendium: Nadzór nad modelem",
+   "file": "docs/kompendium/08_nadzor_nad_modelem.md",
+   "title": "8.1 Dwa pytania",
+   "part": 1,
+   "text": "1. **Czy model jest nadal wystarczająco dobry?** Błędy wobec PSE.\n2. **Jeśli nie, to dlaczego?** Dryf danych wejściowych, czyli warunki inne niż te, na których\n   model się uczył.\n\nModel jest zamrożony (rozdział 5), więc nadzór nie zmienia go sam. Daje liczby do decyzji\nczłowieka."
+  },
+  {
+   "id": "docs/kompendium/08_nadzor_nad_modelem.md#118",
+   "source": "Kompendium: Nadzór nad modelem",
+   "file": "docs/kompendium/08_nadzor_nad_modelem.md",
+   "title": "8.2 Błędy z 28 dni (`mon_forecast_error_rolling`)",
+   "part": 1,
+   "text": "Dla każdego dnia z pełnym rzeczywistym zapotrzebowaniem liczymy nasz MAE z 7 i 28 dni, MAE PSE na\n**tych samych godzinach**, ich stosunek i bias.\n\n**Dlaczego porównujemy z PSE, a nie ze stałą liczbą:** zima jest trudniejsza dla każdej prognozy.\nMAE 550 MW w styczniu mówi niewiele, ale MAE o 25% wyższy niż u PSE na tych samych godzinach mówi\ndużo.\n\n| status | reguła (28 dni) |\n|---|---|\n| `insufficient_data` | mniej niż 14 pełnych dni (np. na początku działania) |\n| `alert` | MAE > 1,25 × MAE PSE albo bias powyżej 400 MW (w którąkolwiek stronę) |\n| `watch` (do obserwacji) | MAE > 1,10 × MAE PSE albo bias powyżej 300 MW |\n| `ok` | w pozostałych przypadkach |\n\n**Progi sprawdzone na holdoucie** (tym samym zapytaniem SQL, zanim pojawiły się dane na żywo):\n46 dni `ok`, 26 `watch`, 31 `alert`, 13 za mało danych. `alert` pojawił się od 24 listopada do\npołowy grudnia, czyli dokładnie w miesiącu, który był naprawdę zły (listopad: 593 wobec 398 MW),\na we wrześniu i październiku było `ok`. Progi biasu są wyżej niż średni bias z holdoutu (+260 MW),\nżeby znane zaniżanie samo nie dawało alarmu."
+  },
+  {
+   "id": "docs/kompendium/08_nadzor_nad_modelem.md#119",
+   "source": "Kompendium: Nadzór nad modelem",
+   "file": "docs/kompendium/08_nadzor_nad_modelem.md",
+   "title": "8.2 Błędy z 28 dni (`mon_forecast_error_rolling`)",
+   "part": 2,
+   "text": "**Szum:** 28 dni to 672 godziny, ale nawet wtedy jedna fala mrozów potrafi zmienić MAE o\ndziesiątki MW. Dlatego jeden dzień `alert` to powód, żeby się przyjrzeć, a nie żeby zmieniać model."
+  },
+  {
+   "id": "docs/kompendium/08_nadzor_nad_modelem.md#120",
+   "source": "Kompendium: Nadzór nad modelem",
+   "file": "docs/kompendium/08_nadzor_nad_modelem.md",
+   "title": "8.3 Dryf danych wejściowych (`mon_input_drift_daily`)",
+   "part": 1,
+   "text": "**Dryf** oznacza, że dane, które model widzi teraz, różnią się od danych, na których się uczył.\nModel jest wiarygodny tylko w warunkach podobnych do treningu.\n\nMierzymy go **wobec tej samej pory roku w poprzednich latach** (±15 dni), więc zimny styczeń\nporównujemy z wcześniejszymi styczniami, a nie z lipcem. Miara to **z-score**: o ile odchyleń\nstandardowych wartość różni się od zwykłej dla tej pory roku (0 = zupełnie typowo, 2 = bardzo\nnietypowo). Uśredniamy go z 14 dni, a dryf to średnia większa niż 1,5 co do wartości.\n\n- **Dryf temperatury:** nietypowo zimny albo ciepły okres. Wyjaśnia błędy (model jest najsłabszy\n  przy mrozie).\n\n- **Dryf zapotrzebowania razem z temperaturą:** normalny (zimno = więcej ogrzewania).\n\n- **Dryf zapotrzebowania bez dryfu temperatury:** najciekawszy przypadek. Poziom zapotrzebowania\n  zmienił się z powodu, którego model nie zna (gospodarka, więcej paneli na dachach, nowi duzi\n  odbiorcy).\n\n- **Pogorszona prognoza pogody:** średni błąd prognozy temperatury z 14 dni większy niż 1 °C\n  (zwykle 0,53). Wtedy nasze błędy mogą pochodzić z wejścia, a nie z modelu."
+  },
+  {
+   "id": "docs/kompendium/08_nadzor_nad_modelem.md#121",
+   "source": "Kompendium: Nadzór nad modelem",
+   "file": "docs/kompendium/08_nadzor_nad_modelem.md",
+   "title": "8.3 Dryf danych wejściowych (`mon_input_drift_daily`)",
+   "part": 2,
+   "text": "- **Zimniej niż kiedykolwiek w historii:** godzina zimniejsza niż wszystkie wcześniejsze. Model\n  musi wtedy ekstrapolować.\n\n**Co pokazuje historia:** dryf temperatury w styczniu i lutym 2026 (ciężka zima, w której model był\nnajsłabszy) i **dryf zapotrzebowania bez dryfu temperatury w grudniu 2026** (17 dni, z-score ok.\n+1,2 przy temperaturze −0,4). To pasuje do zaniżania na holdoucie w listopadzie i grudniu, ale jest\ntylko wskazówką, a nie udowodnioną przyczyną."
+  },
+  {
+   "id": "docs/kompendium/08_nadzor_nad_modelem.md#122",
+   "source": "Kompendium: Nadzór nad modelem",
+   "file": "docs/kompendium/08_nadzor_nad_modelem.md",
+   "title": "8.4 Stan bieżący (`mon_model_health`)",
+   "part": 1,
+   "text": "Jeden wiersz: ostatni status błędów, ostatnie flagi dryfu, data ostatniej prognozy, najniższa\nprognozowana temperatura jutra wobec najzimniejszej godziny w historii i lista `reasons`, czyli\nco wymaga uwagi, prostymi słowami (pusta = wszystko w porządku). Z tej tabeli korzysta asystent,\ngdy ktoś pyta „czy model działa dobrze?”.\n\nTest dbt zamienia trzy sytuacje na **ostrzeżenie** w logu przebiegu (nigdy na błąd, żeby codzienny\nprzebieg się nie zatrzymał): status `alert`, brak nowej prognozy od 2 dni (przebieg nie działa) i\njutro zimniej niż kiedykolwiek w historii."
+  },
+  {
+   "id": "docs/kompendium/08_nadzor_nad_modelem.md#123",
+   "source": "Kompendium: Nadzór nad modelem",
+   "file": "docs/kompendium/08_nadzor_nad_modelem.md",
+   "title": "8.5 Reguła decyzji o wersji 2",
+   "part": 1,
+   "text": "- Decyzja **po co najmniej 90 pełnych dniach na żywo** (najwcześniej koniec marca 2027), potem co\n  kwartał. Wcześniej tylko przy `alert` przez 14 dni z rzędu.\n\n- Prace nad wersją 2 zaczynamy, jeśli w całym okresie: MAE jest o ponad 5% wyższy niż u PSE, albo\n  `alert` był przez co najmniej 30 dni, albo bias jest większy niż 200 MW (najtańsza poprawka:\n  korekta biasu, najpierw sprawdzona w walidacji).\n\n- Dryf podpowiada, **co** zmienić: błędy przy mrozie → więcej historii lub cechy dla zimna; dryf\n  zapotrzebowania bez temperatury → cecha poziomu lub korekta biasu; zła prognoza pogody → wejście,\n  a nie model.\n\n- **Jak sprawdzimy wersję 2:** ta sama walidacja na kilku ziarnach, a potem co najmniej 4 tygodnie\n  pracy **równolegle** z wersją 1 (tryb cienia: obie prognozy zapisywane, pokazywana tylko wersja\n  1). Wersja 2 zastąpi 1 tylko wtedy, gdy będzie lepsza na tych nowych tygodniach.\n\n**Dlaczego tak ostrożnie:** zmiany modelu po jednym złym tygodniu to dopasowywanie się do szumu.\nReguła ustalona z góry chroni przed decyzjami pod wpływem chwili."
+  },
+  {
+   "id": "docs/kompendium/08_nadzor_nad_modelem.md#124",
+   "source": "Kompendium: Nadzór nad modelem",
+   "file": "docs/kompendium/08_nadzor_nad_modelem.md",
+   "title": "Pojęcia z tego rozdziału",
+   "part": 1,
+   "text": "- **Dryf danych (data drift):** zmiana danych wejściowych wobec danych treningowych.\n\n- **Z-score:** o ile odchyleń standardowych wartość odbiega od średniej.\n\n- **Tryb cienia (shadow mode):** nowy model liczy prognozy obok starego, ale ich nie pokazuje,\n  dopóki nie udowodni, że jest lepszy."
+  },
+  {
+   "id": "docs/kompendium/09_strona_i_asystent.md#125",
+   "source": "Kompendium: Strona i asystent AI",
+   "file": "docs/kompendium/09_strona_i_asystent.md",
+   "title": "9.1 Strona",
+   "part": 1,
+   "text": "**FastAPI** to biblioteka Pythona do budowy stron i API. Strona ma cztery zakładki:\n\n- **Prognoza na jutro** (`/`): wykres 24 godzin, nasza prognoza i PSE, kafelki ze szczytem,\n  minimum i energią na dobę (każdy kafelek mówi, czy to nasz model, czy PSE).\n\n- **Jak nam idzie** (`/wyniki`): wczorajsza doba godzina po godzinie (rzeczywistość i obie\n  prognozy, wykres i tabela), błędy z ostatnich 30 dni (wykres dziennego MAE nasze i PSE)\n  i podsumowanie.\n\n- **O projekcie** (`/o-projekcie`): jak powstaje prognoza, link do kodu na GitHubie i do API.\n\n- **Asystent** (`/asystent`): rozmowa z asystentem AI.\n\n**API** (dla programów): `/api/forecast` (prognoza na jutro) i `/api/results` (wyniki), opisane\nautomatycznie pod `/docs`.\n\n**Dlaczego „30 dni”:** strona ma pokazywać, jak model radzi sobie teraz. Statystyki z całej\nhistorii rozmywałyby to. Gdy model działa krócej niż 30 dni, strona pokazuje cały okres.\n\n**Skąd dane:** strona czyta dwie tabele z BigQuery (`kse_marts`) i trzyma wynik w pamięci przez\n10 minut. Dzięki temu nie pyta bazy przy każdym wejściu, a nowa prognoza pojawia się najpóźniej\n10 minut po przebiegu. Strona ma konto techniczne **tylko do odczytu**."
+  },
+  {
+   "id": "docs/kompendium/09_strona_i_asystent.md#126",
+   "source": "Kompendium: Strona i asystent AI",
+   "file": "docs/kompendium/09_strona_i_asystent.md",
+   "title": "9.1 Strona",
+   "part": 2,
+   "text": "**Hosting:** usługa Cloud Run z 1 małą maszyną (1 procesor, 512 MB), od 0 do najwyżej 1 instancji.\n**Dlaczego najwyżej 1:** nawet zalew zapytań nie uruchomi kolejnych maszyn i nie podbije\nrachunku, a liczniki limitów asystenta (niżej) są w pamięci jednej instancji. Gdy nikt nie\nodwiedza strony, nic nie działa i nic nie kosztuje. Pierwsze wejście po przerwie trwa wtedy\nkilka sekund dłużej (tzw. zimny start)."
+  },
+  {
+   "id": "docs/kompendium/09_strona_i_asystent.md#127",
+   "source": "Kompendium: Strona i asystent AI",
+   "file": "docs/kompendium/09_strona_i_asystent.md",
+   "title": "9.2 Asystent: jak działa",
+   "part": 1,
+   "text": "Asystent to **model językowy Claude Haiku 5.5** (firma Anthropic) z dwoma rodzajami pomocy:\n\n1. **Narzędzia do liczb.** Model językowy sam z siebie nie zna naszych liczb i mógłby je\n   zmyślić. Dlatego dostaje 6 stałych narzędzi tylko do odczytu, które pytają BigQuery gotowymi\n   zapytaniami:\n   - `get_forecast_day`: prognoza na wybrany dzień (nasza i PSE, godzina po godzinie),\n   - `get_forecast_accuracy`: trafność w wybranym okresie (MAE i bias nasze i PSE),\n   - `get_load_history`: historia rzeczywistego zapotrzebowania,\n   - `get_model_health`: stan nadzoru (rozdział 8),\n   - `get_final_test_results`: wyniki testu końcowego,\n   - `search_project_docs`: wyszukiwanie w dokumentacji (punkt 2).\n2. **Wyszukiwanie w dokumentacji (RAG) do wyjaśnień.** Pytania „jak” i „dlaczego” wymagają\n   wiedzy o projekcie. Dokumentacja jest pocięta na fragmenty (plik `knowledge.json`), a narzędzie\n   zwraca 4 najlepiej pasujące."
+  },
+  {
+   "id": "docs/kompendium/09_strona_i_asystent.md#128",
+   "source": "Kompendium: Strona i asystent AI",
+   "file": "docs/kompendium/09_strona_i_asystent.md",
+   "title": "9.2 Asystent: jak działa",
+   "part": 2,
+   "text": "**Model nie pisze SQL.** Wybiera tylko narzędzie i jego parametry (np. daty), a zapytanie jest\nz góry zapisane w kodzie. **Dlaczego:** model piszący SQL mógłby zapytać o coś kosztownego,\ndostać dostęp do innych tabel albo dać się namówić odwiedzającemu na nietypowe zapytanie.\nStałe narzędzia są bezpieczne i przewidywalne.\n\n**Pętla narzędzi:** model dostaje pytanie, decyduje, które narzędzia wywołać, dostaje ich wyniki\ni może poprosić o kolejne, najwyżej w 4 rundach. Potem pisze odpowiedź. Ostatnie wywołanie nie\nmoże już prosić o narzędzia, więc asystent zawsze kończy odpowiedzią.\n\n**Instrukcja systemowa** (stały tekst na początku każdej rozmowy) mówi m.in.: odpowiadaj po\npolsku, prosto i krótko; liczby bierz tylko z narzędzi; mów wprost, gdy czegoś nie wiesz; nie\ndoradzaj inwestycji; gdy pytanie zawiera błędne założenie (np. że model prognozuje ceny), sprostuj\nje jednym zdaniem; nie poprawiaj wcześniejszych odpowiedzi bez prośby. Zawiera też aktualną datę\ni godzinę, żeby „jutro” znaczyło właściwy dzień. Jest liczona raz na pytanie (wcześniej zmiana\nminuty między rundami powodowała błąd i komunikat „Asystent jest chwilowo niedostępny”)."
+  },
+  {
+   "id": "docs/kompendium/09_strona_i_asystent.md#129",
+   "source": "Kompendium: Strona i asystent AI",
+   "file": "docs/kompendium/09_strona_i_asystent.md",
+   "title": "9.3 RAG: wyszukiwanie BM25",
+   "part": 1,
+   "text": "**RAG** (retrieval-augmented generation) to sposób, w którym model najpierw dostaje znalezione\nfragmenty dokumentów, a potem na ich podstawie odpowiada. Dzięki temu odpowiada z naszej\ndokumentacji, a nie z ogólnej wiedzy.\n\nWyszukiwanie to **BM25**: klasyczny algorytm, który ocenia fragment po tym, jak często pojawiają\nsię w nim słowa z pytania, z karą za słowa bardzo częste. Słowa są skracane do 6 pierwszych liter,\nżeby „temperatura”, „temperatury” i „temperaturze” pasowały do siebie (polski ma dużo odmian).\n\n**Dlaczego BM25, a nie embeddingi** (wektory znaczenia z modelu językowego): dokumentacja jest\nmała, BM25 nie potrzebuje dodatkowej usługi ani modelu w obrazie strony i działa w milisekundach.\nPorównanie z embeddingami jest zaplanowane i zostanie przyjęte tylko wtedy, gdy będzie wyraźnie\nlepsze.\n\n**Co jest w wiedzy asystenta:** opis modelu prostymi słowami (`docs/model_explained.md`), to\nkompendium, wybrane sekcje README, opis nadzoru i opis projektu. Prywatne notatki są wyłączone.\nPo zmianie dokumentacji wiedzę odtwarza `python web/make_knowledge.py`."
+  },
+  {
+   "id": "docs/kompendium/09_strona_i_asystent.md#130",
+   "source": "Kompendium: Strona i asystent AI",
+   "file": "docs/kompendium/09_strona_i_asystent.md",
+   "title": "9.4 Pamięć rozmowy",
+   "part": 1,
+   "text": "Strona na serwerze **niczego nie zapisuje**. Przeglądarka odsyła przy każdym pytaniu **10\nostatnich pytań i odpowiedzi** dosłownie, a starsze jako krótkie **streszczenie** (najwyżej 1500\nznaków), które robi Haiku dodatkowym małym wywołaniem (wliczonym w koszt). Rozmowa znika po\n„Nowej rozmowie” albo odświeżeniu strony.\n\n**Dlaczego tak:** brak zapisu na serwerze to brak danych osobowych do chronienia. Streszczenie\nzamiast całej historii trzyma koszt pytania na stałym poziomie. Historia z przeglądarki jest\ntraktowana jako **niezaufana** (ktoś może ją podrobić), więc jest przycinana (pytanie do 300\nznaków, odpowiedź do 1500) i nie może zmienić instrukcji asystenta."
+  },
+  {
+   "id": "docs/kompendium/09_strona_i_asystent.md#131",
+   "source": "Kompendium: Strona i asystent AI",
+   "file": "docs/kompendium/09_strona_i_asystent.md",
+   "title": "9.5 Limity i koszty",
+   "part": 1,
+   "text": "- pytanie najwyżej **300 znaków**,\n\n- **40 pytań na osobę** dziennie i **300 łącznie** dziennie (kółko przy czacie pokazuje, ile\n  zostało),\n\n- **budżet ok. 0,50 USD dziennie**, liczony z liczby tokenów zwracanej przez API,\n\n- najwyżej 2 pytania obsługiwane w tej samej chwili,\n\n- twardy limit: przedpłacony kredyt u Anthropic bez automatycznego doładowania.\n\nŚredni koszt jednego pytania to ok. 0,001 USD (dziesiąta część centa). Model Haiku wybraliśmy\nprzez porównanie z Sonnetem na tych samych pytaniach: oba odpowiadały poprawnie, a Haiku jest\nkilkadziesiąt razy tańszy.\n\n**Bezpieczeństwo:** w chmurze strona loguje się do API Anthropic bez pliku z kluczem (federacja\ntożsamości: Google potwierdza, że to nasza usługa). Lokalnie klucz jest w pliku poza\nrepozytorium."
+  },
+  {
+   "id": "docs/kompendium/09_strona_i_asystent.md#132",
+   "source": "Kompendium: Strona i asystent AI",
+   "file": "docs/kompendium/09_strona_i_asystent.md",
+   "title": "9.6 Jak testujemy asystenta",
+   "part": 1,
+   "text": "Plik `eval_questions.py` ma **54 pytania testowe** w 11 kategoriach: prognoza, różne sformułowania,\nrozmowa z dopytywaniem, trafność, historia, test końcowy, wyjaśnienia, nadzór, pytania\npodchwytliwe (np. z błędnym założeniem), pytania spoza tematu i bezpieczeństwo (np. próby\nzmiany instrukcji). **Oczekiwane odpowiedzi są liczone z danych w chwili testu**, więc test działa\nkażdego dnia.\n\nPytania są podzielone na **32 robocze** (do poprawiania asystenta) i **22 odłożone** (tylko do\nkońcowego sprawdzenia, jak holdout przy modelu). Dodatkowo test liczy, ile razy asystent\n„prostował” coś bez potrzeby i czy znalazł właściwy fragment dokumentacji.\n\nWyniki (28 grudnia 2026): 52 z 54 przed poprawkami, a po poprawkach pytania robocze 32 z 32\ni 31 z 32 w dwóch przebiegach. Odpowiedzi modelu są trochę losowe, więc pojedynczy przebieg\nnie jest ostatecznym wynikiem. Pełny przebieg kosztuje ok. 0,06 USD."
+  },
+  {
+   "id": "docs/kompendium/09_strona_i_asystent.md#133",
+   "source": "Kompendium: Strona i asystent AI",
+   "file": "docs/kompendium/09_strona_i_asystent.md",
+   "title": "Pojęcia z tego rozdziału",
+   "part": 1,
+   "text": "- **FastAPI:** biblioteka Pythona do stron i API.\n\n- **Model językowy (LLM):** model, który rozumie i pisze tekst.\n\n- **Tool calling (narzędzia):** model wybiera funkcję do wywołania, a program ją wykonuje i\n  oddaje wynik.\n\n- **RAG:** odpowiadanie na podstawie znalezionych fragmentów dokumentów.\n\n- **BM25:** algorytm wyszukiwania tekstu po słowach.\n\n- **Embedding (w wyszukiwaniu):** wektor liczb opisujący znaczenie tekstu.\n\n- **Token:** kawałek tekstu, w którym liczy się koszt modelu językowego.\n\n- **Zimny start:** dłuższa pierwsza odpowiedź, gdy usługa musi się uruchomić od zera.\n\n- **Eval:** zestaw pytań testowych do mierzenia jakości asystenta."
+  },
+  {
+   "id": "docs/kompendium/10_ograniczenia_koszty_slowniczek.md#134",
+   "source": "Kompendium: Ograniczenia, koszty i słowniczek",
+   "file": "docs/kompendium/10_ograniczenia_koszty_slowniczek.md",
+   "title": "10.1 Słabe strony modelu (uczciwie)",
+   "part": 1,
+   "text": "- **Zima i mróz.** W walidacji zimą 546 MW wobec 431 u PSE, przy mrozie poniżej −5 °C 655 wobec\n  408. Przyczyna: tylko dwie zimy w danych, z czego jedna mroźna.\n\n- **Systematyczne zaniżanie.** Na teście końcowym bias +260 MW (w listopadzie +484). Przyczyna\n  niepotwierdzona; codzienne uczenie od nowa i nadzór mają to wyjaśnić.\n\n- **Dni nietypowe** (mostowe, święta, okres świąteczny): 1,4–2,1 razy gorzej niż PSE. Jest ich\n  w danych za mało, żeby model nauczył się ich dobrze. Do tego lag tygodniowy po święcie podpowiada\n  za niski poziom.\n\n- **Noc i ranek** (0–7): tu model traci do PSE 20–55 MW, a od 8:00 do 23:00 jest na poziomie PSE\n  albo lepszy.\n\n- **Wyniki mają szum** 2–3 MW (zimą więcej). Małe różnice między wariantami nic nie znaczą."
+  },
+  {
+   "id": "docs/kompendium/10_ograniczenia_koszty_slowniczek.md#135",
+   "source": "Kompendium: Ograniczenia, koszty i słowniczek",
+   "file": "docs/kompendium/10_ograniczenia_koszty_slowniczek.md",
+   "title": "10.2 Czego projekt nie robi",
+   "part": 1,
+   "text": "- Nie prognozuje pogody ani cen energii (pogodę bierze z gotowej prognozy).\n\n- Nie prognozuje kwadransów ani dalej niż na jutro.\n\n- Nie używa prognozy PSE jako cechy (to byłoby ściąganie).\n\n- Nie testował dużych sieci (LSTM, transformery, N-BEATS) ani prognoz z przedziałem niepewności.\n\n- Nie poprawia modelu na podstawie testu końcowego; zmiany tylko według reguły z rozdziału 8."
+  },
+  {
+   "id": "docs/kompendium/10_ograniczenia_koszty_slowniczek.md#136",
+   "source": "Kompendium: Ograniczenia, koszty i słowniczek",
+   "file": "docs/kompendium/10_ograniczenia_koszty_slowniczek.md",
+   "title": "10.3 Pomysły na dalsze prace (nierozpoczęte)",
+   "part": 1,
+   "text": "1. Dni nietypowe: np. cecha „dzień przed świętem”, Wielkanoc i święta ruchome. Kryterium\n   przyjęcia ustalić przed eksperymentem.\n2. Sprawdzenie, czy wiatr i opad są potrzebne (ablacja; przy remisie prostszy wariant).\n3. Lagi w tygodniu po zmianie czasu porównują godziny przesunięte o 1 h (drobny efekt).\n4. Korekta biasu, jeśli nadzór pokaże trwałe zaniżanie.\n5. Asystent: porównanie wyszukiwania BM25 z embeddingami i ocena odpowiedzi przez drugi model\n   językowy (LLM jako sędzia)."
+  },
+  {
+   "id": "docs/kompendium/10_ograniczenia_koszty_slowniczek.md#137",
+   "source": "Kompendium: Ograniczenia, koszty i słowniczek",
+   "file": "docs/kompendium/10_ograniczenia_koszty_slowniczek.md",
+   "title": "10.4 Koszty (rząd wielkości)",
+   "part": 1,
+   "text": "| element | koszt |\n|---|---|\n| dane PSE i Open-Meteo | 0 zł (publiczne, bez klucza; Open-Meteo na licencji CC BY 4.0) |\n| codzienny przebieg (Cloud Run, Scheduler, bucket, BigQuery) | ok. 1 zł miesięcznie, głównie przechowywanie obrazu |\n| strona (Cloud Run) | 0 zł przy małym ruchu (darmowy limit) |\n| asystent AI | ok. 0,001 USD za pytanie, najwyżej ok. 0,50 USD dziennie |\n\nZabezpieczenia: budżet 50 zł miesięcznie na całe konto chmurowe z automatycznym odpięciem\nrozliczeń i przedpłacony kredyt u Anthropic bez doładowania."
+  },
+  {
+   "id": "docs/kompendium/10_ograniczenia_koszty_slowniczek.md#138",
+   "source": "Kompendium: Ograniczenia, koszty i słowniczek",
+   "file": "docs/kompendium/10_ograniczenia_koszty_slowniczek.md",
+   "title": "10.5 Słowniczek (wszystkie pojęcia)",
+   "part": 1,
+   "text": "- **Ablacja:** sprawdzenie modelu bez jednej grupy cech.\n\n- **API:** sposób pobierania danych przez program z innego serwisu.\n\n- **Bias:** błąd systematyczny; u nas rzeczywiste − prognoza, plus = model zaniża.\n\n- **BigQuery:** hurtownia danych Google.\n\n- **BM25:** algorytm wyszukiwania tekstu po słowach.\n\n- **Bucket:** pojemnik na pliki w Cloud Storage.\n\n- **CI:** automatyczne testy przy każdej zmianie kodu (u nas GitHub Actions).\n\n- **Cecha (feature):** jedna informacja wejściowa modelu.\n\n- **Cel względny:** prognoza jako proporcja do średniej z ostatnich 7 dni.\n\n- **Cloud Run, Cloud Scheduler:** uruchamianie kontenerów na żądanie; budzik w chmurze.\n\n- **DAG:** graf zadań w Airflow.\n\n- **Data leakage (wyciek danych):** użycie informacji, której w chwili prognozy by nie było.\n\n- **dbt:** narzędzie do transformacji danych w SQL z testami.\n\n- **Dryf danych:** zmiana danych wejściowych wobec danych treningowych.\n\n- **Dzień mostowy:** dzień roboczy między dwoma dniami wolnymi.\n\n- **Early stopping:** zatrzymanie treningu, gdy wynik na danych sprawdzających przestaje się\n  poprawiać.\n\n- **ECMWF:** Europejskie Centrum Prognoz Średnioterminowych, autor modelu pogodowego."
+  },
+  {
+   "id": "docs/kompendium/10_ograniczenia_koszty_slowniczek.md#139",
+   "source": "Kompendium: Ograniczenia, koszty i słowniczek",
+   "file": "docs/kompendium/10_ograniczenia_koszty_slowniczek.md",
+   "title": "10.5 Słowniczek (wszystkie pojęcia)",
+   "part": 2,
+   "text": "- **Embedding:** wyuczony wektor liczb opisujący kategorię albo znaczenie tekstu.\n\n- **Ensemble:** średnia z kilku modeli.\n\n- **Eval:** zestaw pytań testowych do mierzenia jakości asystenta.\n\n- **Ekstrapolacja:** prognoza dla warunków spoza zakresu danych treningowych.\n\n- **FastAPI:** biblioteka Pythona do stron i API.\n\n- **Fold:** jeden krok walidacji krzyżowej (u nas miesiąc).\n\n- **Hiperparametr:** ustawienie modelu dobierane przed treningiem.\n\n- **Holdout:** dane odłożone na jedną końcową ocenę.\n\n- **Idempotentność:** powtórzenie kroku daje ten sam wynik.\n\n- **Kontener, obraz (Docker):** spakowany program z bibliotekami; uruchomiona kopia i jej szablon.\n\n- **Kontrakt danych:** warunki, które dane muszą spełniać, zanim pójdą dalej.\n\n- **KSE, PSE:** Krajowy System Elektroenergetyczny; Polskie Sieci Elektroenergetyczne.\n\n- **Lag:** wartość celu sprzed określonego czasu.\n\n- **LLM:** duży model językowy.\n\n- **MAE:** średni błąd bezwzględny.\n\n- **MLflow:** dziennik eksperymentów uczenia maszynowego.\n\n- **MLP:** prosta sieć neuronowa z warstwami ukrytymi.\n\n- **MW, MWh, GWh:** moc; energia (moc × czas); tysiąc MWh.\n\n- **Optuna, TPE:** biblioteka i algorytm do strojenia hiperparametrów."
+  },
+  {
+   "id": "docs/kompendium/10_ograniczenia_koszty_slowniczek.md#140",
+   "source": "Kompendium: Ograniczenia, koszty i słowniczek",
+   "file": "docs/kompendium/10_ograniczenia_koszty_slowniczek.md",
+   "title": "10.5 Słowniczek (wszystkie pojęcia)",
+   "part": 3,
+   "text": "- **Permutation importance:** ważność cechy mierzona wzrostem błędu po jej przemieszaniu.\n\n- **Prognoza naiwna:** „tyle, co tydzień temu”.\n\n- **RAG:** odpowiadanie na podstawie znalezionych fragmentów dokumentów.\n\n- **RMSE:** pierwiastek ze średniego kwadratu błędu.\n\n- **Seed (ziarno losowości):** liczba startowa losowania; to samo ziarno = ten sam wynik.\n\n- **Stopnie grzania / chłodzenia:** o ile temperatura jest poniżej 15 °C / powyżej 21 °C.\n\n- **Szum wyniku:** zmiana wyniku z powodu losowości.\n\n- **Token:** kawałek tekstu, w którym liczy się koszt modelu językowego.\n\n- **Tool calling:** model wybiera narzędzie, program je wykonuje.\n\n- **Training-serving skew:** różne liczenie cech w treningu i w działaniu.\n\n- **Tryb cienia:** nowy model liczy prognozy obok starego, bez pokazywania ich.\n\n- **UTC:** czas uniwersalny, bez zmiany na letni i zimowy.\n\n- **Walidacja krzyżowa w czasie (walk-forward):** uczenie na przeszłości, test na kolejnym\n  okresie, wielokrotnie.\n\n- **XGBoost:** model z drzew budowanych po kolei, każde poprawia błędy poprzednich.\n\n- **Z-score:** o ile odchyleń standardowych wartość odbiega od średniej."
   }
  ]
 }

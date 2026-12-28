@@ -9,6 +9,8 @@ metodologicznych projektu.
 Model prognozuje, ile mocy będzie potrzebował Krajowy System Elektroenergetyczny (KSE) w każdej
 godzinie jutrzejszej doby, czyli 24 wartości w megawatach (MW). Prognoza powstaje codziennie około
 10:00 czasu polskiego i jest porównywana z oficjalną prognozą PSE, operatora sieci przesyłowej.
+PSE publikuje swoją prognozę na następny dzień około 9:00 dnia poprzedniego, a rzeczywiste
+zapotrzebowanie za każdą godzinę po jej zakończeniu (doba jest rozliczona następnego dnia).
 Model nie prognozuje pogody ani temperatury: korzysta z gotowej prognozy pogody jako jednej
 z informacji wejściowych.
 
