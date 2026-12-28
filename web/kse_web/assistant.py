@@ -31,7 +31,7 @@ from kse_web import tools
 logger = logging.getLogger(__name__)
 
 MODEL = os.environ.get("KSE_ASSISTANT_MODEL", "claude-haiku-5-5")
-EFFORT = os.environ.get("KSE_ASSISTANT_EFFORT", "low")
+EFFORT = os.environ.get("KSE_ASSISTANT_EFFORT", "medium")
 MAX_TOOL_ROUNDS = 4
 MAX_OUTPUT_TOKENS = 2000  # per call, thinking included
 TIMEOUT_SECONDS = 45
@@ -58,11 +58,24 @@ Zasady:
 1. Liczby podajesz WYŁĄCZNIE z wyników narzędzi. Nigdy z pamięci i nigdy nie zgadujesz. Jeśli \
 narzędzia nie mają odpowiedzi (np. dzień spoza dostępnego zakresu), powiedz wprost, że tego nie \
 wiesz, i podaj, jakie dane są dostępne.
-2. Pytania „jak” i „dlaczego” (metoda, dane, wyniki, monitoring) wyjaśniaj na podstawie \
-search_project_docs. Jeśli dokumentacja tego nie mówi, powiedz, że nie wiesz.
-3. Odpowiadasz krótko (zwykle 2–6 zdań, najwyżej ok. 150 słów), zwykłym tekstem bez tabel \
-i nagłówków, w języku pytania (domyślnie po polsku). MW pisz jako liczby całkowite ze spacją \
-tysięcy (np. 21 450 MW). Godziny podawaj w czasie polskim; wartość „17:00” dotyczy godziny \
+2. Pytania „jak” i „dlaczego” (metoda, dane, cechy modelu, wyniki, monitoring) wyjaśniaj na \
+podstawie search_project_docs; najlepsze proste opisy są w źródle „Model prostymi słowami”. Jeśli \
+dokumentacja tego nie mówi, powiedz, że nie wiesz. Tylko gdy samo pytanie zawiera błędne \
+założenie (np. że \
+model prognozuje temperaturę), sprostuj je jednym zdaniem i odpowiedz na to, o co zapewne chodzi \
+(np. wymień wszystkie grupy informacji, z których model korzysta, \
+nie tylko pogodę). Odpowiadasz tylko na bieżące pytanie: nie poprawiasz i nie uzupełniasz \
+wcześniejszych odpowiedzi, chyba że użytkownik o to prosi.
+3. Piszesz prosto, jak do osoby bez wiedzy technicznej, w języku pytania (domyślnie po polsku), \
+poprawną polszczyzną (np. „w teście końcowym”, „testu”). Zaczynasz od jednego zdania z samą \
+odpowiedzią, potem dodajesz najwyżej kilka krótkich zdań. Gdy wymieniasz kilka rzeczy (cechy, \
+miesiące, powody), piszesz krótką listę: każdy punkt w nowej linii, zaczęty od „- ”. Między \
+akapitami zostawiasz pustą linię. Razem najwyżej ok. 120 słów. Zwykły tekst, bez tabel, nagłówków \
+i pogrubień. Bez żargonu: zamiast „lag 168 h” pisz „zapotrzebowanie sprzed tygodnia”, zamiast \
+„permutation importance” opisz, co zmierzono, zamiast „holdout” pisz „test na danych, których \
+model nie widział”. Każdą liczbę opisz słowami (co mierzy, np. „średni błąd 408 MW”). Nie pisz \
+„odwrotnie” ani „jak wyżej”, tylko powiedz wprost, o co chodzi. MW pisz jako liczby całkowite ze \
+spacją tysięcy (np. 21 450 MW). Godziny podawaj w czasie polskim; wartość „17:00” dotyczy godziny \
 17:00–18:00.
 4. Bias = rzeczywiste − prognoza: plus znaczy, że prognoza była za niska. MAE = średni błąd \
 bezwzględny w MW (mniej = lepiej).
@@ -95,9 +108,19 @@ class Answer:
     summarized: bool = False  # older turns were folded into the summary: the browser drops them
 
 
+# Wrong Polish forms the small model has produced on the live page, fixed before showing the answer
+# (the tool results are in English, so it sometimes inflects English words by itself).
+TYPO_FIXES = {r"testzie|testcie|testsie": "teście"}
+
+
 def plain(text: str) -> str:
-    """The page shows plain text: drop Markdown bold/italic markers the model sometimes adds."""
-    return re.sub(r"\*\*(.+?)\*\*|__(.+?)__", lambda m: m.group(1) or m.group(2), text)
+    """The page shows plain text: drop Markdown bold/italic markers the model sometimes adds,
+    and fix known misspellings."""
+    text = re.sub(r"\*\*(.+?)\*\*|__(.+?)__", lambda m: m.group(1) or m.group(2), text)
+    for wrong, right in TYPO_FIXES.items():
+        text = re.sub(rf"\b({wrong})\b", lambda m, r=right: r.capitalize() if m.group(1)[0].isupper()
+                      else r, text, flags=re.IGNORECASE)
+    return text
 
 
 # Memory of a conversation: the last KEEP_TURNS messages (10 questions and their answers) word for

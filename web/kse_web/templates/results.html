@@ -28,7 +28,7 @@
     <div class="stat">
       <span class="label">Porównane doby</span>
       <span class="value">{{ res.n_days }}</span>
-      <span class="sub">{% if res.n_days < 30 %}na razie mało, wynik jeszcze niepewny{% else %}ostatnie dni{% endif %}</span>
+      <span class="sub">{% if res.first_date == res.last_date %}{{ res.first_date | day_month }}{% else %}{{ res.first_date | day_month }} – {{ res.last_date | day_month }}{% endif %}</span>
     </div>
     <div class="stat">
       <span class="label">Wygrane doby</span>
@@ -38,22 +38,13 @@
     <div class="stat">
       <span class="label">MAE naszego modelu</span>
       <span class="value c-ours">{{ res.mae_ours | mw }} <small>MW</small></span>
-      <span class="sub">średnia z porównanych dób</span>
+      <span class="sub">średnia ze wszystkich porównanych dób</span>
     </div>
     <div class="stat">
       <span class="label">MAE PSE</span>
       <span class="value c-pse">{{ res.mae_pse | mw }} <small>MW</small></span>
       <span class="sub">te same doby</span>
     </div>
-  </section>
-
-  <section class="card">
-    <div class="card-head">
-      <h2>Błąd dzień po dniu</h2>
-      <div class="legend"><span class="key ours">nasz model</span><span class="key pse">PSE</span></div>
-    </div>
-    <div class="chart-box"><canvas id="dailyChart" aria-label="Wykres dziennego MAE"></canvas></div>
-    <script type="application/json" id="dailyData">{{ res.days | tojson }}</script>
   </section>
 
   {% if res.last_day %}
@@ -67,17 +58,49 @@
     <div class="chart-box"><canvas id="lastDayChart" aria-label="Prognozy a rzeczywistość"></canvas></div>
     <script type="application/json" id="lastDayData">{{ res.last_day.series | tojson }}</script>
   </section>
+
+  <section class="card">
+    <h2>Tabela: {{ res.last_day.date | pl_date }}</h2>
+      <div class="table-scroll">
+        <table class="hours">
+          <thead>
+            <tr><th rowspan="2">Godzina</th><th rowspan="2">Rzeczywiste [MW]</th><th colspan="2" class="group">Prognoza [MW]</th><th colspan="2" class="group">Za nisko (+) / za wysoko (−) [MW]</th></tr>
+            <tr><th>nasz</th><th>PSE</th><th>nasz</th><th>PSE</th></tr>
+          </thead>
+          <tbody>
+          {% for r in res.last_day.rows %}
+            <tr>
+              <td>{{ r.hour }}</td><td>{{ r.actual | mw }}</td>
+              <td class="c-ours">{{ r.ours | mw }}</td><td class="c-pse">{{ r.pse | mw }}</td>
+              <td>{{ '+' if r.err_ours and r.err_ours > 0 }}{{ r.err_ours | mw }}</td><td>{{ '+' if r.err_pse and r.err_pse > 0 }}{{ r.err_pse | mw }}</td>
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+  </section>
   {% endif %}
 
   <section class="card">
-    <h2>Szczegóły</h2>
+    <div class="card-head">
+      <h2>Błąd dzień po dniu{% if res.n_days > res.recent_days | length %} (ostatnie {{ res.recent_days | length }} dni){% endif %}</h2>
+      <div class="legend"><span class="key ours">nasz model</span><span class="key pse">PSE</span></div>
+    </div>
+    <div class="chart-box"><canvas id="dailyChart" aria-label="Wykres dziennego MAE"></canvas></div>
+    <script type="application/json" id="dailyData">{{ res.recent_days | tojson }}</script>
+  </section>
+
+
+  <section class="card">
+    <h2>Szczegóły{% if res.n_days > res.recent_days | length %} (ostatnie {{ res.recent_days | length }} dni){% endif %}</h2>
     <div class="table-scroll">
       <table>
         <thead>
-          <tr><th>Doba</th><th>MAE nasz [MW]</th><th>MAE PSE [MW]</th><th>Bias nasz [MW]</th><th>Bias PSE [MW]</th><th>Lepszy</th></tr>
+          <tr><th rowspan="2">Doba</th><th colspan="2" class="group">MAE [MW]</th><th colspan="2" class="group">Za nisko (+) / za wysoko (−) [MW]</th><th rowspan="2">Lepszy</th></tr>
+          <tr><th>nasz</th><th>PSE</th><th>nasz</th><th>PSE</th></tr>
         </thead>
         <tbody>
-        {% for d in res.days | reverse %}
+        {% for d in res.recent_days | reverse %}
           <tr>
             <td>{{ d.date | short_date }}</td>
             <td>{{ d.mae_ours | mw }}</td>
@@ -94,7 +117,6 @@
         </tbody>
       </table>
     </div>
-    <p class="note">Bias = rzeczywiste − prognoza: plus znaczy, że prognoza była za niska.</p>
   </section>
 {% endif %}
 

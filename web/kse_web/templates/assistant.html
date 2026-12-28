@@ -6,7 +6,7 @@
   <h1>Zapytaj o prognozę</h1>
   <p class="lead">
     Pytanie zwykłym zdaniem, np. o szczyt zapotrzebowania jutro, o to, jak nam idzie w porównaniu z PSE,
-    albo jak działa model. Liczby asystent bierze z naszych danych, wyjaśnienia z dokumentacji projektu.
+    albo jak działa model.
   </p>
 </section>
 {% endblock %}
@@ -54,8 +54,6 @@
       </div>
       <p class="ring-label">pytań zostało Ci dziś</p>
       <button type="button" id="new-chat" class="ghost-btn">Nowa rozmowa</button>
-      <p class="note side-note">Asystent pamięta dosłownie 10 ostatnich pytań, a starsze w skrócie, aż do „Nowej rozmowy”. Rozmowa nie jest zapisywana
-        na serwerze: zna ją tylko ta karta przeglądarki i znika po odświeżeniu strony.</p>
     </aside>
   </div>
   <p class="note">
@@ -67,16 +65,5 @@
   {% endif %}
 </section>
 
-<section class="card">
-  <h2>Jak to działa</h2>
-  <ul>
-    <li><strong>Liczby z danych, nie z pamięci modelu.</strong> Asystent może użyć tylko kilku gotowych,
-      bezpiecznych zapytań do naszych tabel (prognoza na dany dzień, trafność, historia zapotrzebowania,
-      stan monitoringu, wyniki testu). Sam nie pisze zapytań do bazy.</li>
-    <li><strong>Wyjaśnienia z dokumentacji (RAG).</strong> Na pytania „jak” i „dlaczego” asystent najpierw
-      wyszukuje fragmenty dokumentacji projektu i odpowiada na ich podstawie.</li>
-    <li><strong>Gdy nie wie, mówi to wprost.</strong></li>
-  </ul>
-</section>
 <script src="/static/assistant.js?v=4" defer></script>
 {% endblock %}

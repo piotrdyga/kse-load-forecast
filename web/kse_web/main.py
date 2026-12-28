@@ -65,6 +65,7 @@ def today_warsaw() -> str:
 templates.env.filters["pl_date"] = pl_date
 templates.env.filters["mw"] = mw
 templates.env.filters["short_date"] = lambda d: date.fromisoformat(d).strftime("%d.%m.%Y")
+templates.env.filters["day_month"] = lambda d: date.fromisoformat(d).strftime("%d.%m")
 
 
 def _page(request: Request, name: str, **context) -> HTMLResponse:

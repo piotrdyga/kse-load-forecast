@@ -4,9 +4,9 @@
 <section class="hero wrap">
   <p class="eyebrow">O projekcie</p>
   <h1>Jak powstaje ta prognoza</h1>
-  <p class="lead">
-    Projekt portfolio z inżynierii danych i uczenia maszynowego: od pobrania danych,
-    przez model, po codzienną automatyczną prognozę w chmurze i tę stronę.
+  <p class="hero-links">
+    <a class="link-btn" href="{{ repo_url }}" rel="noopener">Kod i metodologia na GitHubie</a>
+    <a class="link-btn" href="/docs">Dokumentacja API</a>
   </p>
 </section>
 {% endblock %}
@@ -22,14 +22,4 @@
     <p>Codziennie o 10:00 zadanie Cloud Run pobiera dane, liczy prognozę, ładuje ją do BigQuery, a dbt buduje i testuje tabele, z których czyta ta strona (FastAPI).</p></div>
 </section>
 
-<section class="card">
-  <h2>Uczciwie o wynikach</h2>
-  <ul>
-    <li>Model jest na poziomie PSE, nie lepszy w każdej sytuacji. W walidacji poza zimą był lepszy od PSE, w mrozy i święta wyraźnie gorszy.</li>
-    <li>Ma tendencję do zaniżania prognozy (na teście średnio o 260 MW), PSE do zawyżania.</li>
-    <li>Pogoda pochodzi z prognozy, nie z pomiarów: model wie tylko to, co byłoby wiadomo dzień wcześniej.</li>
-  </ul>
-  <p>Kod, notebooki z analizą i opis metodologii: <a href="{{ repo_url }}" rel="noopener">GitHub</a>.
-     Dane w formacie JSON: <a href="/docs">dokumentacja API</a>.</p>
-</section>
 {% endblock %}

@@ -109,6 +109,14 @@ def build_cases(tb: tools.Toolbox) -> list[Case]:
              lambda t: bool(re.search(r"zaniża|za nisk|ekstrapol|rzadk|mało .*danych|mało mroź",
                                       t, re.IGNORECASE)),
              "zaniża, mało mroźnych dni w danych / ekstrapolacja"),
+        Case("Jakie cechy bierze pod uwagę model przy przewidywaniu temperatury?",
+             lambda t: bool(re.search(r"nie (prognozuje|przewiduje) (temperatury|pogody)", t, re.I))
+             and bool(re.search(r"tydzie|tygodni", t)) and bool(re.search(r"2 dni|dwóch dni", t))
+             and "kalendarz" in t.lower(),
+             "prostuje (model nie prognozuje temperatury) i wymienia grupy cech"),
+        Case("Co najbardziej wpływa na prognozę?",
+             lambda t: "kalendarz" in t.lower() and not re.search(r"permutation|lag \d", t, re.I),
+             "kalendarz, bez żargonu"),
         Case("Co oznacza dodatni bias?",
              lambda t: bool(re.search(r"zaniż|za nisk|niższ", t, re.IGNORECASE)),
              "prognoza była za niska"),

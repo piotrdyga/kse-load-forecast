@@ -153,8 +153,9 @@ def latest_forecast(hourly: pd.DataFrame) -> dict | None:
     target = max(hourly["target_date"])
     day = hourly[hourly["target_date"] == target]
     ours, pse = day["forecast_mw"], day["pse_forecast_mw"]
-    peak_idx = ours.idxmax()
+    peak_idx, min_idx = ours.idxmax(), ours.idxmin()
     diff = (ours - pse).dropna()
+    has_pse = bool(pse.notna().any())
     return {
         "date": _as_date(target),
         "series": _day_series(day),
@@ -163,15 +164,25 @@ def latest_forecast(hourly: pd.DataFrame) -> dict | None:
         "peak_mw": _num(ours.max()),
         "peak_hour": int(day.loc[peak_idx, "hour_local"]),
         "min_mw": _num(ours.min()),
+        "min_hour": int(day.loc[min_idx, "hour_local"]),
         "energy_gwh": round(float(ours.sum()) / 1000, 1),
-        "pse_available": bool(pse.notna().any()),
+        "pse_available": has_pse,
         "pse_peak_mw": _num(pse.max()),
+        "pse_peak_hour": int(day.loc[pse.idxmax(), "hour_local"]) if has_pse else None,
+        "pse_min_mw": _num(pse.min()),
+        "pse_min_hour": int(day.loc[pse.idxmin(), "hour_local"]) if has_pse else None,
+        "pse_energy_gwh": round(float(pse.sum()) / 1000, 1) if pse.notna().all() else None,
         "mean_diff_mw": _num(diff.mean()) if not diff.empty else None,
     }
 
 
+RECENT_DAYS = 30  # the chart and the table show at most this many latest days
+
+
 def results(hourly: pd.DataFrame, daily: pd.DataFrame) -> dict:
-    """'How are we doing': finished days only (all hours with an actual load)."""
+    """'How are we doing': finished days only (all hours with an actual load). The summary
+    (wins, MAE) covers the whole live history; recent_days, for the chart and the table, only the
+    latest RECENT_DAYS of it."""
     done = daily[(daily["n_hours_with_actual"] > 0)
                  & (daily["n_hours_with_actual"] == daily["n_hours_forecast"])].copy()
     days = [
@@ -193,12 +204,25 @@ def results(hourly: pd.DataFrame, daily: pd.DataFrame) -> dict:
     last_day = None
     if days:
         last = days[-1]["date"]
-        hours = hourly[hourly["target_date"].map(_as_date) == last]
+        # astype(str), not map(_as_date): BigQuery's dbdate column maps back to dates, so the
+        # comparison with a string never matched and the section silently disappeared.
+        hours = hourly[hourly["target_date"].astype(str) == last]
         if not hours.empty:
-            last_day = {"date": last, "series": _day_series(hours)}
+            series = _day_series(hours)
+            rows = [
+                {"hour": h, "actual": a, "ours": o, "pse": p,
+                 "err_ours": _num(a - o) if a is not None and o is not None else None,
+                 "err_pse": _num(a - p) if a is not None and p is not None else None}
+                for h, a, o, p in zip(series["hours"], series["actual"], series["ours"],
+                                      series["pse"], strict=True)
+            ]
+            last_day = {"date": last, "series": series, "rows": rows}
 
     return {
         "days": days,
+        "recent_days": days[-RECENT_DAYS:],
+        "first_date": days[0]["date"] if days else None,
+        "last_date": days[-1]["date"] if days else None,
         "n_days": len(days),
         "wins": wins,
         "pse_wins": pse_wins,

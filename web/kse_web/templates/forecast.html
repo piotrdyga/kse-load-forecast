@@ -22,19 +22,25 @@
 {% else %}
   <section class="stats">
     <div class="stat">
-      <span class="label">Szczyt (nasza prognoza)</span>
-      <span class="value">{{ forecast.peak_mw | mw }} <small>MW</small></span>
+      <span class="label">Szczyt doby</span>
+      <span class="who c-ours">nasz model</span>
+      <span class="value c-ours">{{ forecast.peak_mw | mw }} <small>MW</small></span>
       <span class="sub">o godz. {{ '%02d' % forecast.peak_hour }}:00</span>
+      {% if forecast.pse_available %}<span class="vs c-pse">PSE: {{ forecast.pse_peak_mw | mw }} MW o {{ '%02d' % forecast.pse_peak_hour }}:00</span>{% endif %}
     </div>
     <div class="stat">
-      <span class="label">Dolina nocna</span>
-      <span class="value">{{ forecast.min_mw | mw }} <small>MW</small></span>
-      <span class="sub">najniższa godzina doby</span>
+      <span class="label">Minimum doby</span>
+      <span class="who c-ours">nasz model</span>
+      <span class="value c-ours">{{ forecast.min_mw | mw }} <small>MW</small></span>
+      <span class="sub">o godz. {{ '%02d' % forecast.min_hour }}:00</span>
+      {% if forecast.pse_available %}<span class="vs c-pse">PSE: {{ forecast.pse_min_mw | mw }} MW o {{ '%02d' % forecast.pse_min_hour }}:00</span>{% endif %}
     </div>
     <div class="stat">
       <span class="label">Energia w całej dobie</span>
-      <span class="value">{{ forecast.energy_gwh | string | replace('.', ',') }} <small>GWh</small></span>
+      <span class="who c-ours">nasz model</span>
+      <span class="value c-ours">{{ forecast.energy_gwh | string | replace('.', ',') }} <small>GWh</small></span>
       <span class="sub">suma 24 godzin</span>
+      {% if forecast.pse_energy_gwh is not none %}<span class="vs c-pse">PSE: {{ forecast.pse_energy_gwh | string | replace('.', ',') }} GWh</span>{% endif %}
     </div>
     <div class="stat">
       <span class="label">Różnica do PSE</span>

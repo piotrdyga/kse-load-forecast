@@ -184,6 +184,11 @@ def test_endpoint_when_assistant_off(monkeypatch):
     assert client.post("/api/assistant", json={"question": "?"}).status_code == 503
 
 
+def test_known_typos_are_fixed():
+    assert assistant.plain("W testzie końcowym, a w testcie...") == "W teście końcowym, a w teście..."
+    assert assistant.plain("Testzie i atestcie") == "Teście i atestcie"  # whole words only
+
+
 def test_markdown_bold_is_removed():
     assert assistant.plain("**Brak danych** o __mrozach__, 2 * 3") == "Brak danych o mrozach, 2 * 3"
 

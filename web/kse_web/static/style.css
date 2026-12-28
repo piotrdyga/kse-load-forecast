@@ -99,6 +99,8 @@ main.wrap > :first-child { margin-top: 0; }
 .stat .value { font-size: 32px; font-weight: 750; letter-spacing: -.02em; line-height: 1.15; font-variant-numeric: tabular-nums; }
 .stat .value small { font-size: 15px; font-weight: 500; color: var(--muted); }
 .stat .sub { font-size: 13px; color: var(--muted); }
+.stat .who { font-size: 12px; font-weight: 700; margin-top: 2px; }
+.stat .vs { font-size: 13px; font-weight: 600; margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--line); }
 
 /* Cards */
 .card { background: var(--card); backdrop-filter: blur(6px); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); padding: 24px 26px; margin: 0 0 18px; }
@@ -209,3 +211,9 @@ td.neg { color: var(--bad); }
   .side-note { flex-basis: 100%; }
   .msg { max-width: 92%; }
 }
+
+th.group { text-align: center; border-bottom: 1px solid var(--line); }
+thead tr + tr th:first-child { text-align: right; }
+.hero-links { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+.link-btn { display: inline-block; border: 1px solid var(--ours); color: var(--ours); border-radius: 999px; padding: 9px 18px; font-weight: 600; text-decoration: none; }
+.link-btn:hover { background: var(--ours); color: #fff; }

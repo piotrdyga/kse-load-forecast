@@ -25,6 +25,11 @@ MAX_CHARS = 1200
 # A section is a "## " heading with everything under it (its "### " subsections too, unless
 # the subsection is listed in SKIP_SUBSECTIONS).
 SOURCES = [
+    ("docs/model_explained.md", [
+        "Co prognozujemy", "Jakie informacje dostaje model (19 cech)",
+        "Co najbardziej wpływa na prognozę", "Jaki to model", "Jak sprawdzaliśmy model",
+        "Mocne i słabe strony", "Pojęcia",
+    ], "Model prostymi słowami"),
     ("README.md", [
         "At a glance", "Architecture", "Problem", "Data", "Method", "Models",
         "Results (cross-validation, 14 folds, forecast weather)",
